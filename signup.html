@@ -671,6 +671,30 @@ function sendTilmelding(data) {
   });
 }
 
+function gaaTilVipps(token, reserveLink) {
+  function gaa(url) {
+    try { window.top.location.href = url; } catch (e) { window.location.href = url; }
+  }
+  var cb = 'bt_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+  var tag = document.createElement('script');
+  var faerdig = false;
+  function slut(url) {
+    if (faerdig) return;
+    faerdig = true;
+    clearTimeout(timer);
+    delete window[cb];
+    if (tag.parentNode) tag.parentNode.removeChild(tag);
+    gaa(url);
+  }
+  var timer = setTimeout(function() { slut(reserveLink); }, 8000);
+  window[cb] = function(r) {
+    slut(r && r.success && r.redirectUrl ? r.redirectUrl : reserveLink);
+  };
+  tag.onerror = function() { slut(reserveLink); };
+  tag.src = CONFIG.APPS_SCRIPT_URL + '?action=betal&id=' + encodeURIComponent(token) + '&callback=' + cb;
+  document.body.appendChild(tag);
+}
+
 function showConfirmation(data, duplikat, token) {
   document.getElementById('form-view').style.display = 'none';
   document.getElementById('confirmation').style.display = 'block';
@@ -701,9 +725,9 @@ function showConfirmation(data, duplikat, token) {
         </a>`;
       if (token) {
         // Åbn Vipps MobilePay direkte (i hele vinduet, også når siden vises i en iframe)
-        setTimeout(function() {
-          try { window.top.location.href = betalLink; } catch (e) { /* knappen er reserve */ }
-        }, 50);
+        // Spring betalingssiden over: bed serveren om betalingen og gå direkte til Vipps.
+        // Ved fejl, timeout eller 'allerede betalt' sendes man til betalingssiden (reserve).
+        gaaTilVipps(token, betalLink);
       }
       break;
 
