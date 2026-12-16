@@ -446,7 +446,7 @@
       <div class="field">
         <label>Telefonnr. <span class="req">*</span></label>
         <input type="tel" id="tlf" placeholder="•• •• •• ••" inputmode="tel" autocomplete="tel">
-        <div class="field-hint">Bruges til MobilePay-afstemning og eventuelle påmindelser via SMS</div>
+        <div class="field-hint">Bruges til Vipps MobilePay-afstemning og eventuelle påmindelser via SMS</div>
       </div>
 
       <div class="field">
@@ -463,17 +463,17 @@
         <label class="payment-option selected" onclick="selectPayment(this)">
           <input type="radio" name="betaling" value="mobilepay" checked>
           <div class="radio-dot"></div>
-          <div class="payment-icon">📱</div>
+          <div class="payment-icon"><img src="https://gludby.github.io/vipps-mobilepay.png" alt="Vipps MobilePay" style="width:28px;height:28px;border-radius:6px;display:block"></div>
           <div class="payment-text">
-            <div class="payment-name">MobilePay</div>
-            <div class="payment-desc">Betal straks med MobilePay – nemmest og hurtigst</div>
+            <div class="payment-name">Vipps MobilePay</div>
+            <div class="payment-desc">Betal straks med Vipps MobilePay – nemmest og hurtigst</div>
           </div>
         </label>
 
 
 
         <label class="payment-option" onclick="selectPayment(this)">
-          <input type="radio" name="betaling" value="bankoverforsel">
+          <input type="radio" name="betaling" value="bankoverførsel">
           <div class="radio-dot"></div>
           <div class="payment-icon">🏦</div>
           <div class="payment-text">
@@ -533,7 +533,7 @@
 // ── KONFIGURATION ────────────────────────────────────────────────
 const CONFIG = {
   // 👇 Indsæt din Google Apps Script Web App URL her
-  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw3wV8gZ8U511d57qdE66zCsSquyDBiunvc_oqUi1UyNWcQHlnzWTPfpkHhtZIupoSTdQ/exec',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxMQqvWDoKkjSzSJLi2-rO27b6Co96vyIUwyZiH8NFF6k1PHzHXw0wB0pitBSfnsvnwww/exec',
   MOBILEPAY_NR:    '29101',
   KONTO_NR:        '4727 - 4185293',
   KONTO_BANK:      'Reg. 4727 – Konto 4185293',
@@ -626,38 +626,43 @@ function submitForm() {
     action: 'tilmeld',
     fornavn, efternavn, adresse, postnr, by,
     tlf: normalizePhone(tlf),
-    mail, virksomhed, navn2,
+    mail, virksomhed, navn2Fornavn, navn2Efternavn,
     type: selectedType,
     betalingsønske: selectedPayment,
     beloeb: selectedType === 'erhverv' ? CONFIG.KONTINGENT_ERHVERV : CONFIG.KONTINGENT_PRIVAT,
   };
 
-  try {
-    const url = CONFIG.APPS_SCRIPT_URL + '?data=' + encodeURIComponent(JSON.stringify(data));
-    
-    // Brug no-cors fetch — vi kan ikke læse svaret men data sendes afsted
-    // Vis bekræftelse efter kort forsinkelse
-    // Send data til Google Sheets (no-cors - vi kan ikke læse svar)
-    fetch(url, { method: 'GET', mode: 'no-cors' }).catch(() => {});
-
-    // Vis ALTID bekræftelse efter 800ms uanset hvad
-    setTimeout(() => {
-      btn.disabled = false;
-      btn.textContent = 'Tilmeld mig som medlem';
-      showConfirmation(data, false);
-    }, 800);
-
-  } catch (e) {
-    // Vis bekræftelse alligevel - data er højst sandsynligt sendt
-    console.error(e);
-    setTimeout(() => {
-      btn.disabled = false;
-      showConfirmation(data, false);
-    }, 800);
-  }
+  sendTilmelding(data).then(function(r) {
+    btn.disabled = false;
+    btn.textContent = 'Tilmeld mig som medlem';
+    if (r && r.success === false) {
+      return showError('Noget gik galt. Prøv igen om lidt, eller skriv til indhold@gludby.dk.');
+    }
+    var token = (r && r.token) ? r.token : '';
+    var duplikat = !!(r && r.duplikat);
+    showConfirmation(data, duplikat, token);
+  });
 }
 
-function showConfirmation(data, duplikat) {
+// Sender tilmeldingen og venter på svar (med personligt token). Giver null ved timeout.
+function sendTilmelding(data) {
+  return new Promise(function(resolve) {
+    var cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    var tag = document.createElement('script');
+    var timer = setTimeout(function() { cleanup(); resolve(null); }, 10000);
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cb];
+      if (tag.parentNode) tag.parentNode.removeChild(tag);
+    }
+    window[cb] = function(r) { cleanup(); resolve(r); };
+    tag.onerror = function() { cleanup(); resolve(null); };
+    tag.src = CONFIG.APPS_SCRIPT_URL + '?data=' + encodeURIComponent(JSON.stringify(data)) + '&callback=' + cb;
+    document.body.appendChild(tag);
+  });
+}
+
+function showConfirmation(data, duplikat, token) {
   document.getElementById('form-view').style.display = 'none';
   document.getElementById('confirmation').style.display = 'block';
 
@@ -669,23 +674,21 @@ function showConfirmation(data, duplikat) {
     ? `Dine oplysninger er opdateret.<br><br>Tusind tak fordi du vil støtte arbejdet i din lokale borgerforening — det sætter vi meget pris på! ❤️`
     : `Hej <strong>${data.fornavn}!</strong><br><br>Så snart din indbetaling er på plads, er du officielt medlem.<br><br>Tusind tak fordi du vil støtte arbejdet i din lokale borgerforening — det sætter vi meget pris på! ❤️`;
 
-  const mpUrl = `https://mobilepay.dk/erhverv/betalingslink/betalingslink-svar?phone=29101&amount=${beloeb}&comment=Kontingent+Glud+Borgerforening&lock=1`;
-
   let html = '';
   switch (data.betalingsønske) {
     case 'mobilepay':
-      const betalLink = data.type === 'erhverv' ? 'https://gludby.dk/betal-erhverv' : 'https://gludby.dk/b';
+      const betalLink = token ? 'https://gludby.dk/b?id=' + encodeURIComponent(token) : 'https://gludby.dk/b';
       html = `
-        <div class="pi-label">Betal via MobilePay</div>
+        <div class="pi-label">Betal via Vipps MobilePay</div>
         <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:0.75rem">
-          Tryk på knappen for at betale — siden viser både MobilePay-knap og QR-kode.
+          Tryk på knappen for at betale — så åbner Vipps MobilePay med det rigtige beløb.
         </p>
         <a href="${betalLink}" class="mobilepay-btn">
-          Betal ${beloeb} kr. med MobilePay
+          Betal ${beloeb} kr. med Vipps MobilePay
         </a>`;
       break;
 
-    case 'bankoverforsel':
+    case 'bankoverførsel':
       html = `
         <div class="pi-label">Bankoverførsel</div>
         <span class="konto-nr">${CONFIG.KONTO_BANK}</span>
