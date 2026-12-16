@@ -304,6 +304,7 @@ th.sortable.desc span::after{content:"▼";opacity:1}
         <div class="btn-group">
           <button class="btn btn-primary" onclick="showPage('udsendelse')">📨 Send opkrævning</button>
           <button class="btn btn-secondary" onclick="showPage('afstemning')">✅ Afstem betalinger</button>
+          <button class="btn btn-secondary" onclick="hentMobilePayBetalinger()">Hent betalinger fra MobilePay</button>
           <button class="btn btn-secondary" onclick="openModal('ny-medlem')">➕ Tilføj medlem manuelt</button>
         </div>
       </div>
@@ -738,6 +739,32 @@ async function api(action, data={}) {
   fetch(url, { method: 'GET', mode: 'no-cors' }).catch(() => {});
   // Returner success optimistisk
   return { success: true };
+}
+
+function apiJsonp(action, data) {
+  return new Promise(function(resolve) {
+    const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+    const payload = JSON.stringify(Object.assign({ action: action }, data || {}));
+    const s = document.createElement('script');
+    const timer = setTimeout(function() { cleanup(); resolve({ success: false, message: 'Ingen svar fra serveren' }); }, 60000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; if (s.parentNode) s.parentNode.removeChild(s); }
+    window[cb] = function(r) { cleanup(); resolve(r); };
+    s.onerror = function() { cleanup(); resolve({ success: false, message: 'Kunne ikke kontakte serveren' }); };
+    s.src = CONFIG.APPS_SCRIPT_URL + '?data=' + encodeURIComponent(payload) + '&callback=' + cb;
+    document.body.appendChild(s);
+  });
+}
+
+async function hentMobilePayBetalinger() {
+  toast('Henter betalinger fra MobilePay...');
+  const r = await apiJsonp('tjekBetalinger');
+  if (r && r.success) {
+    toast(r.betalt + ' nye betalinger registreret, ' + r.afventer + ' afventer');
+    await new Promise(function(res) { setTimeout(res, 2000); });
+    await loadAll();
+  } else {
+    toast('Fejl: ' + ((r && r.message) || 'ukendt'));
+  }
 }
 
 async function loadAll() {
@@ -1541,7 +1568,7 @@ async function confirmMailSend() {
   btn.disabled = true; btn.textContent = 'Sender...';
   let sendt = 0, fejl = 0;
   for (const m of modtagere) {
-    const mpLink = m.type === 'erhverv' ? 'https://gludby.dk/betal-erhverv' : 'https://gludby.dk/b';
+    const mpLink = 'https://gludby.dk/b?id=' + (m.afmeldToken || m.id);
     const afmeldLink = 'https://gludby.dk/a?id=' + (m.afmeldToken || m.id);
     const besked = tekst.replace('{FORNAVN}', m.fornavn).replace('{MPLINK}', mpLink).replace('{AFMELDLINK}', afmeldLink);
     try {
@@ -1630,7 +1657,7 @@ async function doSend() {
   let sendt = 0, fejl = 0;
 
   for (const m of modtagere) {
-    const mpLink = m.type === 'erhverv' ? 'https://gludby.dk/betal-erhverv' : 'https://gludby.dk/b';
+    const mpLink = 'https://gludby.dk/b?id=' + (m.afmeldToken || m.id);
     const afmeldLink = `https://gludby.dk/a?id=${m.afmeldToken || m.id}`;
     const tekst = buildSMSText(m.fornavn, mpLink, afmeldLink);
     try {
