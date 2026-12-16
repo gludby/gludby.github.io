@@ -425,9 +425,16 @@ th.sortable.desc span::after{content:"▼";opacity:1}
       <div class="page-title">Udsend opkrævning</div>
       <div class="page-sub">Send SMS eller mail til medlemmer med betalingslink</div>
 
-      <div style="display:flex;gap:0.5rem;margin-bottom:1rem">
-        <button id="kanal-sms" class="btn btn-primary" onclick="vælgKanal('sms')">📱 SMS</button>
-        <button id="kanal-mail" class="btn btn-secondary" onclick="vælgKanal('mail')">✉️ E-mail</button>
+      <div class="card" style="border:2px solid var(--green)">
+        <div class="card-title">Sådan sender du opkrævning</div>
+        <ol style="font-size:0.88rem;line-height:1.7;padding-left:1.2rem;margin-bottom:0.75rem">
+          <li>Vælg modtagere. Normalt er <strong>Nye tilmeldte</strong> og <strong>Inaktive</strong> rigtigt.</li>
+          <li>Tjek SMS-teksten og mailteksten. Beløbet (100 eller 750 kr.) sættes automatisk efter hvert medlems type.</li>
+          <li>Tryk <strong>🧪 Send test til mig selv</strong>. Du får både SMS og mail. Tryk på linket: Vipps MobilePay skal åbne med det rigtige beløb.</li>
+          <li>Tryk <strong>📨 Send opkrævning</strong>. Alle får besked på alle kanaler, de er registreret på (SMS hvis de har mobilnummer, mail hvis de har mail). <strong>Lad siden stå åben</strong>, til den siger "færdig".</li>
+          <li>Følg op efter ca. et døgn: tryk <strong>Hent betalinger fra MobilePay</strong> på Overblik. Send så igen til <strong>Nye</strong> og <strong>Inaktive</strong>. Dem, der har betalt, er nu aktive og får ikke noget.</li>
+        </ol>
+        <div id="test-status" style="font-size:0.85rem;font-weight:600;color:#b07d00">⬜ Der er ikke sendt en test, siden du åbnede siden</div>
       </div>
 
       <div class="card">
@@ -466,20 +473,11 @@ th.sortable.desc span::after{content:"▼";opacity:1}
 
       <div class="card">
         <div class="card-title">SMS-besked</div>
-        <div style="margin-bottom:0.85rem;display:flex;align-items:center;gap:0.75rem">
-          <label style="font-size:0.78rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted)">Skabelon</label>
-          <select id="sms-skabelon" onchange="vælgSMSSkabelon()" style="padding:0.4rem 0.75rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.88rem;background:var(--cream)">
-            <option value="privat">Privat (100 kr.)</option>
-            <option value="erhverv">Erhverv (750 kr.)</option>
-          </select>
-        </div>
         <p style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">
-          Brug <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{FORNAVN}</code> for personlig hilsen.
-          Betalingslink og afmeldingslink tilføjes automatisk.
+          Brug <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{FORNAVN}</code> for personlig hilsen. <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{BELOEB}</code> bliver automatisk 100 eller 750 kr. efter medlemstype.
         </p>
-        <textarea id="sms-text" oninput="updateSMSPreview()">Hej {FORNAVN}! Støt og bliv medlem af Glud Borgerforening, 100 kr./år.
+        <textarea id="sms-text" oninput="updateSMSPreview()">Hej {FORNAVN}! Støt og bliv medlem af Glud Borgerforening, {BELOEB} kr./år.
 Betal: {MPLINK}
-Vh. Glud Borgerforening
 
 Afmeld: {AFMELDLINK}</textarea>
         <div class="sms-counter" id="sms-counter">0 tegn</div>
@@ -490,7 +488,7 @@ Afmeld: {AFMELDLINK}</textarea>
         </div>
       </div>
 
-      <div class="card" id="mail-besked-card" style="display:none">
+      <div class="card" id="mail-besked-card">
         <div class="card-title">Mail-besked</div>
         <p style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">
           Brug <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{FORNAVN}</code> for personlig hilsen.
@@ -498,12 +496,12 @@ Afmeld: {AFMELDLINK}</textarea>
         </p>
         <div style="margin-bottom:0.75rem">
           <label style="font-size:0.78rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);display:block;margin-bottom:0.3rem">Emne</label>
-          <input type="text" id="mail-subject" value="Kontingent 2026 – Glud og Omegns Borgerforening" style="width:100%;padding:0.6rem 0.85rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream)">
+          <input type="text" id="mail-subject" value="Kontingent – Glud og Omegns Borgerforening" style="width:100%;padding:0.6rem 0.85rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream)">
         </div>
         <label style="font-size:0.78rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);display:block;margin-bottom:0.3rem">Besked</label>
         <textarea id="mail-text" rows="8" style="width:100%;padding:0.75rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream);resize:vertical">Hej {FORNAVN}
 
-Vil du støtte Glud og Omegns Borgerforening? Bliv medlem for kun 100 kr./år.
+Vil du støtte Glud og Omegns Borgerforening? Bliv medlem for kun {BELOEB} kr./år.
 
 Betal her: {MPLINK}
 
@@ -512,8 +510,7 @@ Betal her: {MPLINK}
 Vh. Glud og Omegns Borgerforening
 indhold@gludby.dk</textarea>
         <div style="margin-top:0.75rem;font-size:0.83rem;color:var(--muted)">
-          📬 Kun medlemmer <strong>med e-mail</strong> modtager mailen.
-          Dem uden mail springes over.
+          📬 Medlemmer uden e-mail får kun SMS. Medlemmer uden mobilnummer får kun mail.
         </div>
       </div>
 
@@ -522,19 +519,15 @@ indhold@gludby.dk</textarea>
         <div id="send-summary" style="margin-bottom:1rem;font-size:0.88rem;color:var(--muted)">
           Beregner modtagere...
         </div>
-        <div style="display:flex;gap:0.75rem" id="sms-send-btns">
-          <button class="btn btn-secondary" onclick="sendTestSMS()">🧪 Send test til mig selv</button>
-          <button class="btn btn-primary" id="send-btn" onclick="confirmSend()">📨 Send SMS til valgte</button>
-        </div>
-        <div id="mail-send-btns" style="display:none;flex-wrap:wrap;gap:0.75rem">
-          <button class="btn btn-secondary" onclick="sendTestMail()">🧪 Send testmail til mig selv</button>
-          <button class="btn btn-primary" id="mail-btn" onclick="confirmMailSend()">✉️ Send mail til valgte</button>
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem">
+          <button class="btn btn-secondary" id="test-btn" onclick="sendTestAlle()">🧪 Send test til mig selv</button>
+          <button class="btn btn-primary" id="send-btn" onclick="confirmSendAlle()">📨 Send opkrævning</button>
         </div>
         <div style="font-size:0.78rem;color:var(--muted);margin-top:0.6rem" id="sms-info">
-          GatewayAPI · Afsender: Gludby.dk · Ca. 0,35 kr./SMS
+          GatewayAPI · Afsender: Gludby.dk · Ca. 0,35 kr./SMS · <a href="https://gatewayapi.com" target="_blank" rel="noopener" style="color:var(--green)">Tjek saldo hos GatewayAPI</a>
         </div>
-        <div style="font-size:0.78rem;color:var(--muted);margin-top:0.6rem;display:none" id="mail-info">
-          Sendes via Google / Gmail · Gratis
+        <div style="font-size:0.78rem;color:var(--muted);margin-top:0.3rem" id="mail-info">
+          Mails sendes fra indhold@gludby.dk via Google · Gratis (Google begrænser antal mails pr. dag)
         </div>
       </div>
     </div>
@@ -654,7 +647,7 @@ indhold@gludby.dk</textarea>
     </div>
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="closeModal('modal-confirm-send')">Annuller</button>
-      <button class="btn btn-primary" id="confirm-send-btn" onclick="doSend()">Send nu</button>
+      <button class="btn btn-primary" id="confirm-send-btn" onclick="doSendAlle()">Send nu</button>
     </div>
   </div>
 </div>
@@ -957,17 +950,6 @@ function setFilter(f, el) {
   renderMembers(f);
 }
 function filterMembers() { renderMembers(currentFilter); }
-
-function vælgSMSSkabelon() {
-  const skabelon = document.getElementById('sms-skabelon').value;
-  const textarea = document.getElementById('sms-text');
-  if (skabelon === 'erhverv') {
-    textarea.value = 'Hej {FORNAVN}! Støt og bliv medlem af Glud Borgerforening, 750 kr./år.\nBetal: {MPLINK}\nVh. Glud Borgerforening\n\nAfmeld: {AFMELDLINK}';
-  } else {
-    textarea.value = 'Hej {FORNAVN}! Støt og bliv medlem af Glud Borgerforening, 100 kr./år.\nBetal: {MPLINK}\nVh. Glud Borgerforening\n\nAfmeld: {AFMELDLINK}';
-  }
-  updateSMSPreview();
-}
 
 function normalizeAdresse(adr) {
   // Kun vejnavn + husnummer: alt efter første komma (fx bynavn) ignoreres,
@@ -1541,78 +1523,7 @@ function getManuelValgte() {
     .filter(Boolean);
 }
 
-function vælgKanal(kanal) {
-  aktuelKanal = kanal;
-  const erSMS = kanal === 'sms';
-  document.getElementById('kanal-sms').className = erSMS ? 'btn btn-primary' : 'btn btn-secondary';
-  document.getElementById('kanal-mail').className = erSMS ? 'btn btn-secondary' : 'btn btn-primary';
-  document.getElementById('mail-besked-card').style.display = erSMS ? 'none' : 'block';
-  document.getElementById('sms-send-btns').style.cssText = erSMS ? 'display:flex;gap:0.75rem' : 'display:none';
-  document.getElementById('mail-send-btns').style.cssText = erSMS ? 'display:none' : 'display:flex;gap:0.75rem;flex-wrap:wrap';
-  document.getElementById('sms-info').style.display = erSMS ? 'block' : 'none';
-  document.getElementById('mail-info').style.display = erSMS ? 'none' : 'block';
-  document.querySelectorAll('#page-udsendelse .card').forEach(card => {
-    if (card.querySelector('#sms-text')) card.style.display = erSMS ? 'block' : 'none';
-  });
-  updateSendSummary();
-}
-
-function getMailModtagere() {
-  const modtagere = getModtagere();
-  return modtagere.filter(m => m.mail && m.mail.includes('@'));
-}
-
-async function sendTestMail() {
-  const subject = document.getElementById('mail-subject').value;
-  const tekst = document.getElementById('mail-text').value;
-  const mpLink = 'https://gludby.dk/b';
-  const afmeldLink = 'https://gludby.dk/a?id=TESTTOKEN';
-  const besked = tekst.replace('{FORNAVN}', 'Testperson').replace('{MPLINK}', mpLink).replace('{AFMELDLINK}', afmeldLink);
-  const btn = document.querySelector('[onclick="sendTestMail()"]');
-  if (btn) { btn.disabled = true; btn.textContent = 'Sender...'; }
-  try {
-    await api('sendMail', { til: CONFIG.TEST_MAIL || 'gwinther@gmail.com', emne: subject, besked });
-    toast('Testmail sendt!');
-  } catch(e) { toast('Fejl: ' + e.message, 'error'); }
-  finally { if (btn) { btn.disabled = false; btn.textContent = '🧪 Send testmail til mig selv'; } }
-}
-
-async function confirmMailSend() {
-  const modtagere = getMailModtagere();
-  if (!modtagere.length) { toast('Ingen modtagere med mail valgt', 'error'); return; }
-  if (!confirm('Send mail til ' + modtagere.length + ' modtagere?')) return;
-  const subject = document.getElementById('mail-subject').value;
-  const tekst = document.getElementById('mail-text').value;
-  const btn = document.getElementById('mail-btn');
-  btn.disabled = true; btn.textContent = 'Sender...';
-  let sendt = 0, fejl = 0;
-  for (const m of modtagere) {
-    const mpLink = 'https://gludby.dk/b?id=' + (m.afmeldToken || m.id);
-    const afmeldLink = 'https://gludby.dk/a?id=' + (m.afmeldToken || m.id);
-    const besked = tekst.replace('{FORNAVN}', m.fornavn).replace('{MPLINK}', mpLink).replace('{AFMELDLINK}', afmeldLink);
-    try {
-      await api('sendMail', { til: m.mail, emne: subject, besked });
-      sendt++;
-    } catch(e) { fejl++; }
-    await new Promise(r => setTimeout(r, 300));
-  }
-  btn.disabled = false; btn.textContent = '✉️ Send mail til alle';
-  toast(sendt + ' mails sendt' + (fejl ? ', ' + fejl + ' fejlede' : '') + '.');
-}
-
 // ── SMS UDSENDELSE ───────────────────────────────────────────────
-function updateSMSPreview() {
-  const tekst = document.getElementById('sms-text').value;
-  const mpLink = 'https://gludby.dk/b';
-  const afmeldLink = 'https://gludby.dk/a?id=XXXXX';
-  const preview = tekst
-    .replace('{FORNAVN}', 'Karsten')
-    .replace('{MPLINK}', mpLink)
-    .replace('{AFMELDLINK}', afmeldLink);
-  document.getElementById('sms-preview').textContent = preview;
-  document.getElementById('sms-counter').textContent = `${tekst.length} tegn (forhåndsvisning med links: ${preview.length} tegn)`;
-}
-
 function updateUdsendelseCounts() {
   const ny     = allMembers.filter(m => m.status === 'ny').length;
   const inaktiv = allMembers.filter(m => m.status === 'inaktiv').length;
@@ -1623,91 +1534,17 @@ function updateUdsendelseCounts() {
   updateSendSummary();
 }
 
-function updateSendSummary() {
-  const modtagere = getModtagere();
-  const pris = (modtagere.length * 0.35).toFixed(2);
-  document.getElementById('send-summary').textContent =
-    `${modtagere.length} modtagere valgt · Estimeret pris: ca. ${pris} kr.`;
-}
-
-function getModtagere() {
-  if (manuelValgAktiv) {
-    return getManuelValgte().filter(m => m.tlf);
-  }
-  let m = [];
-  if (document.getElementById('recv-ny')?.checked)     m.push(...allMembers.filter(x=>x.status==='ny' && x.tlf));
-  if (document.getElementById('recv-inaktiv')?.checked) m.push(...allMembers.filter(x=>x.status==='inaktiv' && x.tlf));
-  if (document.getElementById('recv-aktiv')?.checked)   m.push(...allMembers.filter(x=>x.status==='aktiv' && x.tlf));
-  return m;
-}
-
-function confirmSend() {
-  const modtagere = getModtagere();
-  if (!modtagere.length) return toast('Ingen modtagere valgt', 'warn');
-  const pris = (modtagere.length * 0.35).toFixed(2);
-  document.getElementById('confirm-send-text').textContent =
-    `Du er ved at sende SMS til ${modtagere.length} personer.`;
-  document.getElementById('confirm-send-pris').textContent = `ca. ${pris} kr.`;
-  document.getElementById('modal-confirm-send').classList.add('open');
-}
-
-async function sendTestSMS() {
-  const mpLink = 'https://gludby.dk/b';
-  const afmeldLink = 'https://gludby.dk/a?id=TESTTOKEN';
-  const tekst = buildSMSText('Testperson', mpLink, afmeldLink);
-  const btn = document.querySelector('[onclick="sendTestSMS()"]');
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sender...'; }
-  try {
-    await sendSMSViaGateway([CONFIG.TEST_TLF], tekst);
-    toast(`Test-SMS sendt til ${CONFIG.TEST_TLF}`);
-  } catch(e) {
-    toast('Fejl ved afsendelse: ' + e.message, 'error');
-  } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '🧪 Send test til mig selv'; }
-  }
-}
-
-async function doSend() {
-  closeModal('modal-confirm-send');
-  const btn = document.getElementById('send-btn');
-  btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Sender...';
-  const modtagere = getModtagere();
-  let sendt = 0, fejl = 0;
-
-  for (const m of modtagere) {
-    const mpLink = 'https://gludby.dk/b?id=' + (m.afmeldToken || m.id);
-    const afmeldLink = `https://gludby.dk/a?id=${m.afmeldToken || m.id}`;
-    const tekst = buildSMSText(m.fornavn, mpLink, afmeldLink);
-    try {
-      await sendSMSViaGateway([m.tlf], tekst);
-      await api('logUdsendelse', { memberId: m.id, type: 'sms', aar: CONFIG.AARSTAL });
-      sendt++;
-    } catch(e) { fejl++; }
-  }
-
-  btn.disabled = false;
-  btn.textContent = '📨 Send til alle modtagere';
-  toast(`${sendt} SMS'er sendt${fejl ? ` · ${fejl} fejlede` : ''}`);
-  await loadAll();
-}
-
-function buildSMSText(fornavn, mpLink, afmeldLink) {
-  return document.getElementById('sms-text').value
-    .replace('{FORNAVN}', fornavn)
-    .replace('{MPLINK}', mpLink)
-    .replace('{AFMELDLINK}', afmeldLink);
-}
-
 async function sendSMSViaGateway(numbers, message) {
   const results = [];
   for (const tlf of numbers) {
+    let lastResponse = null;
     const payload = JSON.stringify({ action: 'sendSms', tlf, besked: message });
     await new Promise((resolve, reject) => {
       const cbName = 'cb_' + Date.now();
       window[cbName] = function(data) {
         delete window[cbName];
         document.getElementById(cbName)?.remove();
+        lastResponse = data.response;
         if (data.success) resolve(data);
         else reject(new Error(data.message || 'Ukendt fejl'));
       };
@@ -1717,9 +1554,162 @@ async function sendSMSViaGateway(numbers, message) {
       script.onerror = () => reject(new Error('Script fejl'));
       document.head.appendChild(script);
     });
-    results.push({ tlf });
+    results.push({ tlf, response: lastResponse });
   }
   return results;
+}
+
+
+// ── UDSENDELSE: ÉT FLOW (SMS + MAIL) ─────────────────────────────
+const KONTINGENT_BELOEB = { privat: 100, erhverv: 750 };
+function beloebFor(m) { return m.type === 'erhverv' ? KONTINGENT_BELOEB.erhverv : KONTINGENT_BELOEB.privat; }
+function harMail(m) { return !!(m && m.mail && String(m.mail).includes('@')); }
+function harKontakt(m) { return !!(m.tlf || harMail(m)); }
+
+function udfyld(tekst, m, mpLink, afmeldLink) {
+  return tekst
+    .replace(/\{FORNAVN\}/g, () => m.fornavn)
+    .replace(/\{BELOEB\}/g, () => String(beloebFor(m)))
+    .replace(/\{MPLINK\}/g, () => mpLink)
+    .replace(/\{AFMELDLINK\}/g, () => afmeldLink);
+}
+function linksFor(m) {
+  const t = m.afmeldToken || m.id;
+  return { mp: 'https://gludby.dk/b?id=' + t, afmeld: 'https://gludby.dk/a?id=' + t };
+}
+
+function getModtagere() {
+  if (manuelValgAktiv) {
+    return getManuelValgte().filter(harKontakt);
+  }
+  let m = [];
+  if (document.getElementById('recv-ny')?.checked)      m.push(...allMembers.filter(x => x.status === 'ny' && harKontakt(x)));
+  if (document.getElementById('recv-inaktiv')?.checked) m.push(...allMembers.filter(x => x.status === 'inaktiv' && harKontakt(x)));
+  if (document.getElementById('recv-aktiv')?.checked)   m.push(...allMembers.filter(x => x.status === 'aktiv' && harKontakt(x)));
+  return m;
+}
+
+function updateSMSPreview() {
+  const tekst = document.getElementById('sms-text').value;
+  const eksempel = { fornavn: 'Karsten', type: 'privat' };
+  const preview = udfyld(tekst, eksempel, 'https://gludby.dk/b?id=EKSEMPEL', 'https://gludby.dk/a?id=EKSEMPEL');
+  document.getElementById('sms-preview').textContent = preview;
+  const dele = preview.length <= 160 ? '1 SMS' : '2 SMS-dele (over 160 tegn)';
+  document.getElementById('sms-counter').textContent = `Eksempel med personligt link: ${preview.length} tegn · ${dele}. Linket i den rigtige SMS er personligt for hvert medlem.`;
+}
+
+function updateSendSummary() {
+  const modtagere = getModtagere();
+  const sms = modtagere.filter(m => m.tlf).length;
+  const mail = modtagere.filter(harMail).length;
+  const pris = (sms * 0.35).toFixed(2);
+  document.getElementById('send-summary').textContent =
+    `${modtagere.length} modtagere valgt · ${sms} får SMS (ca. ${pris} kr.) · ${mail} får mail`;
+}
+
+let testSendt = false;
+function markerTestSendt(tekst) {
+  testSendt = true;
+  const el = document.getElementById('test-status');
+  if (el) { el.textContent = '✅ ' + tekst; el.style.color = 'var(--green)'; }
+}
+
+function findTestMedlem() {
+  const norm = String(CONFIG.TEST_TLF).replace(/\D/g, '').slice(-8);
+  return allMembers.find(x => String(x.tlf || '').replace(/\D/g, '').slice(-8) === norm);
+}
+
+async function sendTestAlle() {
+  const btn = document.getElementById('test-btn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Sender test...';
+  try {
+    let m = findTestMedlem();
+    let mpLink;
+    if (m) { mpLink = linksFor(m).mp; }
+    else {
+      m = { fornavn: 'Testperson', type: 'privat' };
+      mpLink = 'https://gludby.dk/b';
+      toast('Du står ikke i medlemslisten med test-nummeret, så testlinket er uden personligt id', 'warn');
+    }
+    const afmeldLink = 'https://gludby.dk/a?id=TESTTOKEN';   // bevidst ikke dit rigtige afmeldlink
+    const smsTekst = udfyld(document.getElementById('sms-text').value, m, mpLink, afmeldLink);
+    const mailTekst = udfyld(document.getElementById('mail-text').value, m, mpLink, afmeldLink);
+    const emne = document.getElementById('mail-subject').value;
+
+    const res = await sendSMSViaGateway([CONFIG.TEST_TLF], smsTekst);
+    const u = res[0] && res[0].response && res[0].response.usage;
+    const pris = u && u.total_cost != null ? ` (pris ${u.total_cost} ${u.currency || ''})` : '';
+    const mr = await apiJsonp('sendMail', { til: CONFIG.TEST_MAIL || 'gwinther@gmail.com', emne: emne, besked: mailTekst });
+    if (mr && mr.success) {
+      toast('Test sendt: SMS og mail' + pris);
+      markerTestSendt('Test er sendt (SMS og mail). Tjek, at begge ankom, og at linket åbner Vipps MobilePay.');
+    } else {
+      toast('SMS sendt, men mailen fejlede: ' + ((mr && mr.message) || 'ukendt fejl'), 'error');
+    }
+  } catch (e) {
+    toast('Fejl ved test: ' + e.message, 'error');
+  } finally {
+    btn.disabled = false; btn.innerHTML = '🧪 Send test til mig selv';
+  }
+}
+
+async function confirmSendAlle() {
+  const modtagere = getModtagere();
+  if (!modtagere.length) return toast('Ingen modtagere valgt', 'warn');
+  if (!testSendt && !confirm('Du har ikke sendt en test til dig selv endnu.\n\nVil du alligevel fortsætte til udsendelsen?')) return;
+  const sms = modtagere.filter(m => m.tlf).length;
+  const mail = modtagere.filter(harMail).length;
+
+  const q = await apiJsonp('mailKvote');
+  if (q && q.success && q.kvote < mail) {
+    if (!confirm(`Pas på: Google tillader kun ${q.kvote} mails mere i dag, men du er ved at sende ${mail}.\nDe sidste mails vil fejle.\n\nVil du fortsætte alligevel?`)) return;
+  }
+  const minutter = Math.max(1, Math.round((sms * 2 + mail * 1) / 60));
+  document.getElementById('confirm-send-text').textContent =
+    `Du er ved at sende opkrævning til ${modtagere.length} medlemmer: ${sms} SMS og ${mail} mails. Det tager ca. ${minutter} minut(ter). Lad siden stå åben, til den siger færdig.`;
+  document.getElementById('confirm-send-pris').textContent = `ca. ${(sms * 0.35).toFixed(2)} kr. (SMS). Mails er gratis.`;
+  document.getElementById('modal-confirm-send').classList.add('open');
+}
+
+async function doSendAlle() {
+  closeModal('modal-confirm-send');
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  const modtagere = getModtagere();
+  const smsSkabelon = document.getElementById('sms-text').value;
+  const mailSkabelon = document.getElementById('mail-text').value;
+  const emne = document.getElementById('mail-subject').value;
+  let smsOk = 0, mailOk = 0;
+  const smsFejl = [], mailFejl = [];
+
+  for (let i = 0; i < modtagere.length; i++) {
+    const m = modtagere[i];
+    const navn = m.fornavn + ' ' + m.efternavn;
+    btn.innerHTML = `<span class="spinner"></span> Sender ${i + 1} af ${modtagere.length}...`;
+    const l = linksFor(m);
+    let sendtSMS = false, sendtMail = false;
+    if (m.tlf) {
+      try { await sendSMSViaGateway([m.tlf], udfyld(smsSkabelon, m, l.mp, l.afmeld)); smsOk++; sendtSMS = true; }
+      catch (e) { smsFejl.push(navn); }
+    }
+    if (harMail(m)) {
+      const r = await apiJsonp('sendMail', { til: m.mail, emne: emne, besked: udfyld(mailSkabelon, m, l.mp, l.afmeld) });
+      if (r && r.success) { mailOk++; sendtMail = true; } else { mailFejl.push(navn); }
+    }
+    if (sendtSMS || sendtMail) {
+      api('logUdsendelse', { memberId: m.id, type: (sendtSMS && sendtMail) ? 'sms+mail' : (sendtSMS ? 'sms' : 'mail'), aar: CONFIG.AARSTAL });
+    }
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '📨 Send opkrævning';
+  let rapport = `Udsendelsen er færdig.\n\nSMS: ${smsOk} sendt, ${smsFejl.length} fejlede\nMail: ${mailOk} sendt, ${mailFejl.length} fejlede`;
+  if (smsFejl.length) rapport += '\n\nSMS fejlede til: ' + smsFejl.join(', ');
+  if (mailFejl.length) rapport += '\n\nMail fejlede til: ' + mailFejl.join(', ');
+  rapport += '\n\nHusk at følge op om ca. et døgn (se trin 5 øverst på siden).';
+  toast(`Færdig: ${smsOk} SMS og ${mailOk} mails sendt`);
+  alert(rapport);
+  await loadAll();
 }
 
 // ── HJÆLPEFUNKTIONER ─────────────────────────────────────────────
