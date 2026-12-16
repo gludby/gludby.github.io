@@ -970,7 +970,9 @@ function vælgSMSSkabelon() {
 }
 
 function normalizeAdresse(adr) {
-  return (adr || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  // Kun vejnavn + husnummer: alt efter første komma (fx bynavn) ignoreres,
+  // så "Søborgvej 3, Glud" og "Søborgvej 3" regnes for samme adresse.
+  return (adr || '').toLowerCase().split(',')[0].replace(/[.\s]+/g, ' ').trim();
 }
 
 function detectDubletter() {
@@ -979,12 +981,12 @@ function detectDubletter() {
   const dubletter = [];
 
   for (const ny of nyeMembers) {
-    const nyAdr = normalizeAdresse(ny.adresse + ' ' + ny.postnr);
+    const nyAdr = normalizeAdresse(ny.adresse) + '|' + String(ny.postnr || '').trim();
     for (const eks of eksisterendeMembers) {
       if (eks.id === ny.id) continue;
-      const eksAdr = normalizeAdresse(eks.adresse + ' ' + eks.postnr);
+      const eksAdr = normalizeAdresse(eks.adresse) + '|' + String(eks.postnr || '').trim();
       // Match på adresse
-      if (nyAdr && eksAdr && nyAdr === eksAdr) {
+      if (!nyAdr.startsWith('|') && nyAdr === eksAdr) {
         dubletter.push({ ny, eks });
         break;
       }
