@@ -319,11 +319,14 @@ th.sortable.desc span::after{content:"▼";opacity:1}
         <div class="card-title">Senest tilmeldte</div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Navn</th><th>Adresse</th><th>Type</th><th>Status</th><th>Dato</th></tr></thead>
+            <thead><tr><th>Navn</th><th>Adresse</th><th>Tlf.</th><th>Mail</th><th>Type</th><th>Betaling</th><th>Status</th><th>Handlinger</th></tr></thead>
             <tbody id="recent-tbody">
-              <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:2rem">Indlæser...</td></tr>
+              <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Indlæser...</td></tr>
             </tbody>
           </table>
+        </div>
+        <div style="text-align:center;margin-top:1rem">
+          <button class="btn btn-secondary" onclick="showPage('medlemmer')">Vis alle medlemmer →</button>
         </div>
       </div>
     </div>
@@ -846,14 +849,7 @@ function renderOverblik() {
   // Seneste 8 tilmeldte
   const recent = [...allMembers].sort((a,b) => new Date(b.oprettet) - new Date(a.oprettet)).slice(0, 8);
   const tbody = document.getElementById('recent-tbody');
-  tbody.innerHTML = recent.map(m => `
-    <tr>
-      <td><strong>${m.fornavn} ${m.efternavn}</strong>${m.navn2Fornavn ? `<br><span style="font-size:0.78rem;color:var(--muted)">&#128101; ${m.navn2Fornavn} ${m.navn2Efternavn||''}</span>` : ''}</td>
-      <td style="color:var(--muted)">${m.adresse}</td>
-      <td>${m.type === 'erhverv' ? '<span class="badge badge-erhverv">Erhverv</span>' : ''}</td>
-      <td>${badgeHTML(m.status, m.betalingsønske)}${m.moSvar ? '<span class="badge badge-mosvar" title="' + m.moSvar + '">📩 Har svaret</span>' : ''}</td>
-      <td style="color:var(--muted);font-size:0.82rem">${formatDate(m.oprettet)}</td>
-    </tr>`).join('');
+  tbody.innerHTML = recent.map(m => medlemRaekkeHTML(m, 'o-', true)).join('');
 }
 
 // ── MEDLEMMER ────────────────────────────────────────────────────
@@ -877,6 +873,50 @@ function sortBy(field) {
   const idx = fields.indexOf(field);
   if (idx >= 0) ths[idx].classList.add(sortDir);
   renderMembers();
+}
+
+function medlemRaekkeHTML(m, p, visDato) {
+  return `    <tr>
+      <td><strong>${m.fornavn} ${m.efternavn}</strong>${visDato ? `<br><span style="font-size:0.74rem;color:var(--muted)">Tilmeldt ${formatDate(m.oprettet)}</span>` : ''}${m.navn2Fornavn ? `<br><span style="font-size:0.76rem;color:var(--muted)">&#128101; ${m.navn2Fornavn} ${m.navn2Efternavn||''}</span>` : ''}${m.virksomhed ? `<br><span style="font-size:0.78rem;color:var(--muted)">${m.virksomhed}</span>` : ''}</td>
+      <td style="font-size:0.83rem">${m.adresse}, ${m.postnr} ${m.by}</td>
+      <td style="font-size:0.83rem">${m.tlf ? formatTlf(m.tlf) : '<span class="mangler">mangler tlf</span>'}</td>
+      <td style="font-size:0.78rem;word-break:break-all;max-width:190px">${m.mail ? m.mail : '<span class="mangler">mangler mail</span>'}</td>
+      <td>${m.type === 'erhverv' ? '<span class="badge badge-erhverv">Erhverv</span>' : 'Husstand'}</td>
+      <td style="font-size:0.78rem">${m.betalingsønske || '–'}</td>
+      <td>${badgeHTML(m.status, m.betalingsønske)}${m.moSvar ? '<br><span class="badge badge-mosvar" title="' + m.moSvar + '">📩 Har svaret</span>' : ''}</td>
+      <td><div style="display:flex;gap:0.5rem;align-items:center">
+        <div class="status-dropdown" id="dd-${p}${m.id}">
+          <button class="status-dropdown-btn" onclick="toggleDropdown('${p}${m.id}')">
+            Skift status
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="status-dropdown-menu" id="ddm-${p}${m.id}">
+            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'aktiv', '${p}')">
+              <span class="item-icon">✅</span>
+              <div><div class="item-label">Betalt</div><div class="item-desc">Marker som betalt dette år</div></div>
+            </div>
+            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'kontaktet', '${p}')">
+              <span class="item-icon">📞</span>
+              <div><div class="item-label">Kontaktet</div><div class="item-desc">Vi har ringet/skrevet til dem</div></div>
+            </div>
+            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'ny', '${p}')">
+              <span class="item-icon">🔴</span>
+              <div><div class="item-label">Ring op</div><div class="item-desc">Afventer kontakt fra os</div></div>
+            </div>
+            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'inaktiv', '${p}')">
+              <span class="item-icon">⏸</span>
+              <div><div class="item-label">Inaktiv</div><div class="item-desc">Har ikke betalt dette år</div></div>
+            </div>
+            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'frameldt', '${p}')">
+              <span class="item-icon">🚫</span>
+              <div><div class="item-label">Frameldt</div><div class="item-desc">Fraflyttet, død eller ønsker ikke kontakt</div></div>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-secondary" onclick='redigerMedlem(${JSON.stringify(m)})'>✏️</button>
+        ${m.status === 'frameldt' ? `<button class="btn btn-sm btn-secondary" title="Slet medlem permanent" onclick="sletMedlem('${m.id}')">🗑️</button>` : ''}
+      </div></td>
+    </tr>`;
 }
 
 function renderMembers(filter=currentFilter) {
@@ -907,48 +947,7 @@ function renderMembers(filter=currentFilter) {
     tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Ingen medlemmer fundet</td></tr>';
     return;
   }
-  tbody.innerHTML = data.map(m => `
-    <tr>
-      <td><strong>${m.fornavn} ${m.efternavn}</strong>${m.navn2Fornavn ? `<br><span style="font-size:0.76rem;color:var(--muted)">&#128101; ${m.navn2Fornavn} ${m.navn2Efternavn||''}</span>` : ''}${m.virksomhed ? `<br><span style="font-size:0.78rem;color:var(--muted)">${m.virksomhed}</span>` : ''}</td>
-      <td style="font-size:0.83rem">${m.adresse}, ${m.postnr} ${m.by}</td>
-      <td style="font-size:0.83rem">${m.tlf ? formatTlf(m.tlf) : '<span class="mangler">mangler tlf</span>'}</td>
-      <td style="font-size:0.78rem;word-break:break-all;max-width:190px">${m.mail ? m.mail : '<span class="mangler">mangler mail</span>'}</td>
-      <td>${m.type === 'erhverv' ? '<span class="badge badge-erhverv">Erhverv</span>' : 'Husstand'}</td>
-      <td style="font-size:0.78rem">${m.betalingsønske || '–'}</td>
-      <td>${badgeHTML(m.status, m.betalingsønske)}${m.moSvar ? '<br><span class="badge badge-mosvar" title="' + m.moSvar + '">📩 Har svaret</span>' : ''}</td>
-      <td><div style="display:flex;gap:0.5rem;align-items:center">
-        <div class="status-dropdown" id="dd-${m.id}">
-          <button class="status-dropdown-btn" onclick="toggleDropdown('${m.id}')">
-            Skift status
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
-          </button>
-          <div class="status-dropdown-menu" id="ddm-${m.id}">
-            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'aktiv')">
-              <span class="item-icon">✅</span>
-              <div><div class="item-label">Betalt</div><div class="item-desc">Marker som betalt dette år</div></div>
-            </div>
-            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'kontaktet')">
-              <span class="item-icon">📞</span>
-              <div><div class="item-label">Kontaktet</div><div class="item-desc">Vi har ringet/skrevet til dem</div></div>
-            </div>
-            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'ny')">
-              <span class="item-icon">🔴</span>
-              <div><div class="item-label">Ring op</div><div class="item-desc">Afventer kontakt fra os</div></div>
-            </div>
-            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'inaktiv')">
-              <span class="item-icon">⏸</span>
-              <div><div class="item-label">Inaktiv</div><div class="item-desc">Har ikke betalt dette år</div></div>
-            </div>
-            <div class="status-dropdown-item" onclick="skiftStatusCustom('${m.id}', 'frameldt')">
-              <span class="item-icon">🚫</span>
-              <div><div class="item-label">Frameldt</div><div class="item-desc">Fraflyttet, død eller ønsker ikke kontakt</div></div>
-            </div>
-          </div>
-        </div>
-        <button class="btn btn-sm btn-secondary" onclick='redigerMedlem(${JSON.stringify(m)})'>✏️</button>
-        ${m.status === 'frameldt' ? `<button class="btn btn-sm btn-secondary" title="Slet medlem permanent" onclick="sletMedlem('${m.id}')">🗑️</button>` : ''}
-      </div></td>
-    </tr>`).join('');
+  tbody.innerHTML = data.map(m => medlemRaekkeHTML(m, '')).join('');
 }
 
 function setFilter(f, el) {
@@ -1197,10 +1196,11 @@ async function sletMedlem(id) {
   }
 }
 
-async function skiftStatusCustom(id, nyStatus) {
+async function skiftStatusCustom(id, nyStatus, p) {
+  p = p || '';
   // Luk dropdown
-  const btn = document.querySelector(`#dd-${id} .status-dropdown-btn`);
-  const menu = document.getElementById(`ddm-${id}`);
+  const btn = document.querySelector(`#dd-${p}${id} .status-dropdown-btn`);
+  const menu = document.getElementById(`ddm-${p}${id}`);
   if (btn) btn.classList.remove('open');
   if (menu) menu.classList.remove('open');
   await skiftStatus(id, nyStatus, { value: '' });
