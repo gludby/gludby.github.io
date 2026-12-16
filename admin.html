@@ -916,7 +916,7 @@ function renderMembers(filter=currentFilter) {
       <td>${m.type === 'erhverv' ? '<span class="badge badge-erhverv">Erhverv</span>' : 'Husstand'}</td>
       <td style="font-size:0.78rem">${m.betalingsønske || '–'}</td>
       <td>${badgeHTML(m.status, m.betalingsønske)}${m.moSvar ? '<br><span class="badge badge-mosvar" title="' + m.moSvar + '">📩 Har svaret</span>' : ''}</td>
-      <td style="display:flex;gap:0.5rem;align-items:center">
+      <td><div style="display:flex;gap:0.5rem;align-items:center">
         <div class="status-dropdown" id="dd-${m.id}">
           <button class="status-dropdown-btn" onclick="toggleDropdown('${m.id}')">
             Skift status
@@ -946,7 +946,8 @@ function renderMembers(filter=currentFilter) {
           </div>
         </div>
         <button class="btn btn-sm btn-secondary" onclick='redigerMedlem(${JSON.stringify(m)})'>✏️</button>
-      </td>
+        ${m.status === 'frameldt' ? `<button class="btn btn-sm btn-secondary" title="Slet medlem permanent" onclick="sletMedlem('${m.id}')">🗑️</button>` : ''}
+      </div></td>
     </tr>`).join('');
 }
 
@@ -1180,6 +1181,21 @@ document.addEventListener('click', e => {
     document.querySelectorAll('.status-dropdown-menu').forEach(m => m.classList.remove('open'));
   }
 });
+
+async function sletMedlem(id) {
+  const m = allMembers.find(x => x.id === id);
+  if (!m || m.status !== 'frameldt') return;
+  const navn = m.fornavn + ' ' + m.efternavn;
+  if (!confirm(`Slet ${navn} permanent?\n\nMedlemmet fjernes fra listen og kan ikke fortrydes.`)) return;
+  toast('Sletter ' + navn + '...');
+  const r = await apiJsonp('sletMedlem', { id: id });
+  if (r && r.success) {
+    toast(navn + ' er slettet');
+    await loadAll();
+  } else {
+    toast('Kunne ikke slette: ' + ((r && r.message) || 'ukendt fejl'));
+  }
+}
 
 async function skiftStatusCustom(id, nyStatus) {
   // Luk dropdown
