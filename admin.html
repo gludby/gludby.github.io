@@ -348,9 +348,9 @@ th.sortable.desc span::after{content:"▼";opacity:1}
       <div class="card" style="padding:0">
         <div class="table-wrap">
           <table>
-            <thead><tr><th class="sortable" onclick="sortBy('navn')">Navn<span></span></th><th class="sortable" onclick="sortBy('adresse')">Adresse<span></span></th><th>Tlf.</th><th class="sortable" onclick="sortBy('type')">Type<span></span></th><th class="sortable" onclick="sortBy('betaling')">Betaling<span></span></th><th class="sortable" onclick="sortBy('status')">Status<span></span></th><th>Handlinger</th></tr></thead>
+            <thead><tr><th class="sortable" onclick="sortBy('navn')">Navn<span></span></th><th class="sortable" onclick="sortBy('adresse')">Adresse<span></span></th><th>Tlf.</th><th>Mail</th><th class="sortable" onclick="sortBy('type')">Type<span></span></th><th class="sortable" onclick="sortBy('betaling')">Betaling<span></span></th><th class="sortable" onclick="sortBy('status')">Status<span></span></th><th>Handlinger</th></tr></thead>
             <tbody id="members-tbody">
-              <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Indlæser data...</td></tr>
+              <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Indlæser data...</td></tr>
             </tbody>
           </table>
         </div>
@@ -904,14 +904,15 @@ function renderMembers(filter=currentFilter) {
 
   const tbody = document.getElementById('members-tbody');
   if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Ingen medlemmer fundet</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Ingen medlemmer fundet</td></tr>';
     return;
   }
   tbody.innerHTML = data.map(m => `
     <tr>
-      <td><strong>${m.fornavn} ${m.efternavn}</strong>${!m.mail ? '<span class="mangler">mangler mail</span>' : ''}${m.navn2Fornavn ? `<br><span style="font-size:0.76rem;color:var(--muted)">&#128101; ${m.navn2Fornavn} ${m.navn2Efternavn||''}</span>` : ''}${m.virksomhed ? `<br><span style="font-size:0.78rem;color:var(--muted)">${m.virksomhed}</span>` : ''}</td>
+      <td><strong>${m.fornavn} ${m.efternavn}</strong>${m.navn2Fornavn ? `<br><span style="font-size:0.76rem;color:var(--muted)">&#128101; ${m.navn2Fornavn} ${m.navn2Efternavn||''}</span>` : ''}${m.virksomhed ? `<br><span style="font-size:0.78rem;color:var(--muted)">${m.virksomhed}</span>` : ''}</td>
       <td style="font-size:0.83rem">${m.adresse}, ${m.postnr} ${m.by}</td>
       <td style="font-size:0.83rem">${m.tlf ? formatTlf(m.tlf) : '<span class="mangler">mangler tlf</span>'}</td>
+      <td style="font-size:0.78rem;word-break:break-all;max-width:190px">${m.mail ? m.mail : '<span class="mangler">mangler mail</span>'}</td>
       <td>${m.type === 'erhverv' ? '<span class="badge badge-erhverv">Erhverv</span>' : 'Husstand'}</td>
       <td style="font-size:0.78rem">${m.betalingsønske || '–'}</td>
       <td>${badgeHTML(m.status, m.betalingsønske)}${m.moSvar ? '<br><span class="badge badge-mosvar" title="' + m.moSvar + '">📩 Har svaret</span>' : ''}</td>
