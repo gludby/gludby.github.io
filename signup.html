@@ -549,6 +549,15 @@ function setType(type) {
   selectedType = type;
   document.querySelectorAll('.type-btn').forEach(b => b.classList.toggle('active', b.dataset.type === type));
   document.getElementById('virksomheds-felt').style.display = type === 'erhverv' ? 'block' : 'none';
+  // Ægtefælle/samlever hører kun til privat medlemskab
+  const n2 = document.getElementById('navn2-sektion');
+  if (type === 'erhverv') {
+    const cb = document.getElementById('vis-navn2');
+    if (cb.checked) { cb.checked = false; toggleNavn2(); }
+    document.getElementById('navn2-fornavn').value = '';
+    document.getElementById('navn2-efternavn').value = '';
+  }
+  n2.style.display = type === 'erhverv' ? 'none' : 'block';
 }
 
 function selectPayment(label) {
@@ -603,8 +612,8 @@ function submitForm() {
   const tlf      = document.getElementById('tlf').value.trim();
   const mail     = document.getElementById('mail').value.trim();
   const virksomhed = document.getElementById('virksomhed').value.trim();
-  const navn2Fornavn = document.getElementById('navn2-fornavn').value.trim();
-  const navn2Efternavn = document.getElementById('navn2-efternavn').value.trim();
+  const navn2Fornavn = selectedType === 'erhverv' ? '' : document.getElementById('navn2-fornavn').value.trim();
+  const navn2Efternavn = selectedType === 'erhverv' ? '' : document.getElementById('navn2-efternavn').value.trim();
   const navn2 = navn2Fornavn && navn2Efternavn ? navn2Fornavn + ' ' + navn2Efternavn : '';
 
   // Validering
@@ -668,9 +677,13 @@ function showConfirmation(data, duplikat, token) {
 
   const navn = `${data.fornavn} ${data.efternavn}`;
   const beloeb = data.beloeb;
+  const direkte = data.betalingsønske === 'mobilepay' && !!token;
+  if (direkte) {
+    document.querySelector('#confirmation h2').textContent = 'Åbner Vipps MobilePay…';
+  }
 
   const confirmEl = document.getElementById('confirm-text');
-  confirmEl.innerHTML = duplikat
+  confirmEl.innerHTML = direkte ? '' : duplikat
     ? `Dine oplysninger er opdateret.<br><br>Tusind tak fordi du vil støtte arbejdet i din lokale borgerforening — det sætter vi meget pris på! ❤️`
     : `Hej <strong>${data.fornavn}!</strong><br><br>Så snart din indbetaling er på plads, er du officielt medlem.<br><br>Tusind tak fordi du vil støtte arbejdet i din lokale borgerforening — det sætter vi meget pris på! ❤️`;
 
@@ -681,7 +694,7 @@ function showConfirmation(data, duplikat, token) {
       html = `
         <div class="pi-label">Betal via Vipps MobilePay</div>
         <p style="font-size:0.88rem;color:var(--text-muted);margin-bottom:0.75rem">
-          ${token ? 'Du sendes nu videre til Vipps MobilePay. Sker det ikke af sig selv, så tryk på knappen.' : 'Tryk på knappen for at betale.'}
+          ${token ? 'Sker der ikke noget, så tryk på knappen.' : 'Tryk på knappen for at betale.'}
         </p>
         <a href="${betalLink}" target="_top" rel="noopener" class="mobilepay-btn">
           Betal ${beloeb} kr. med Vipps MobilePay
@@ -690,7 +703,7 @@ function showConfirmation(data, duplikat, token) {
         // Åbn Vipps MobilePay direkte (i hele vinduet, også når siden vises i en iframe)
         setTimeout(function() {
           try { window.top.location.href = betalLink; } catch (e) { /* knappen er reserve */ }
-        }, 400);
+        }, 50);
       }
       break;
 
