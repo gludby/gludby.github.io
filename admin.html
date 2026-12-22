@@ -338,7 +338,7 @@ th.sortable.desc span::after{content:"▼";opacity:1}
 
       <div class="filter-bar">
         <div style="position:relative;display:inline-flex;align-items:center">
-          <input type="text" id="search-input" placeholder="Søg navn, adresse, tlf…" oninput="filterMembers();toggleClearBtn()" style="padding-right:2rem">
+          <input type="text" id="search-input" placeholder="Søg navn, adresse, tlf, mail…" oninput="filterMembers();toggleClearBtn()" style="padding-right:2rem">
           <button id="search-clear" onclick="clearSearch()" style="display:none;position:absolute;right:6px;background:none;border:none;cursor:pointer;font-size:1rem;color:var(--muted);line-height:1;padding:2px">✕</button>
         </div>
         <button class="filter-btn active" onclick="setFilter('alle',this)">Alle</button>
@@ -914,7 +914,7 @@ function renderMembers(filter=currentFilter) {
   const search = document.getElementById('search-input')?.value.toLowerCase() || '';
   if (search) {
     data = data.filter(m =>
-      `${m.fornavn} ${m.efternavn} ${m.navn2Fornavn||''} ${m.navn2Efternavn||''} ${m.adresse} ${m.tlf}`.toLowerCase().includes(search));
+      `${m.fornavn} ${m.efternavn} ${m.navn2Fornavn||''} ${m.navn2Efternavn||''} ${m.adresse} ${m.tlf} ${m.mail||''} ${m.virksomhed||''}`.toLowerCase().includes(search));
   }
   if (filter !== 'alle') data = data.filter(m => m.status === filter);
 
