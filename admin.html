@@ -505,8 +505,6 @@ Vil du støtte Glud og Omegns Borgerforening? Bliv medlem for kun {BELOEB} kr./�
 
 Betal her: {MPLINK}
 
-Ønsker du ikke at modtage flere henvendelser, kan du afmelde dig her: {AFMELDLINK}
-
 Vh. Glud og Omegns Borgerforening
 indhold@gludby.dk</textarea>
         <div style="margin-top:0.75rem;font-size:0.83rem;color:var(--muted)">
@@ -1639,7 +1637,7 @@ async function sendTestAlle() {
     const res = await sendSMSViaGateway([CONFIG.TEST_TLF], smsTekst);
     const u = res[0] && res[0].response && res[0].response.usage;
     const pris = u && u.total_cost != null ? ` (pris ${u.total_cost} ${u.currency || ''})` : '';
-    const mr = await apiJsonp('sendMail', { til: CONFIG.TEST_MAIL || 'gwinther@gmail.com', emne: emne, besked: mailTekst });
+    const mr = await apiJsonp('sendMail', { til: CONFIG.TEST_MAIL || 'gwinther@gmail.com', emne: emne, besked: mailTekst, afmeld: 'https://gludby.dk/a?id=TESTTOKEN' });
     if (mr && mr.success) {
       toast('Test sendt: SMS og mail' + pris);
       markerTestSendt('Test er sendt (SMS og mail). Tjek, at begge ankom, og at linket åbner Vipps MobilePay.');
@@ -1693,7 +1691,7 @@ async function doSendAlle() {
       catch (e) { smsFejl.push(navn); }
     }
     if (harMail(m)) {
-      const r = await apiJsonp('sendMail', { til: m.mail, emne: emne, besked: udfyld(mailSkabelon, m, l.mp, l.afmeld) });
+      const r = await apiJsonp('sendMail', { til: m.mail, emne: emne, besked: udfyld(mailSkabelon, m, l.mp, l.afmeld), afmeld: l.afmeld });
       if (r && r.success) { mailOk++; sendtMail = true; } else { mailFejl.push(navn); }
     }
     if (sendtSMS || sendtMail) {
