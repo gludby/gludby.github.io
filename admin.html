@@ -242,7 +242,7 @@ th.sortable.desc span::after{content:"▼";opacity:1}
         <span class="nav-icon">👥</span> Medlemmer
       </div>
       <div class="nav-item" onclick="showPage('afstemning')" id="nav-afstemning">
-        <span class="nav-icon">✅</span> Afstemning
+        <span class="nav-icon">✅</span> Betalinger
         <span class="nav-badge" id="badge-afstemning" style="display:none">!</span>
       </div>
       <div class="nav-item" onclick="showPage('udsendelse')" id="nav-udsendelse">
@@ -303,7 +303,7 @@ th.sortable.desc span::after{content:"▼";opacity:1}
         <div class="card-title">Hurtige handlinger</div>
         <div class="btn-group">
           <button class="btn btn-primary" onclick="showPage('udsendelse')">📨 Send opkrævning</button>
-          <button class="btn btn-secondary" onclick="showPage('afstemning')">✅ Afstem betalinger</button>
+          <button class="btn btn-secondary" onclick="showPage('afstemning')">✅ Registrér betaling manuelt</button>
           <button class="btn btn-secondary" onclick="hentMobilePayBetalinger()">Hent betalinger fra MobilePay</button>
           <button class="btn btn-secondary" onclick="openModal('ny-medlem')">➕ Tilføj medlem manuelt</button>
         </div>
@@ -362,61 +362,34 @@ th.sortable.desc span::after{content:"▼";opacity:1}
 
     <!-- AFSTEMNING -->
     <div class="page" id="page-afstemning">
-      <div class="page-title">Afstemning</div>
-      <div class="page-sub">Upload CSV fra MobilePay MyShop og afstem automatisk</div>
+      <div class="page-title">Betalinger</div>
+      <div class="page-sub">Betalinger fra Vipps MobilePay registreres automatisk</div>
 
-      <div class="card" id="upload-card">
-        <div class="card-title">Upload transaktionsfil</div>
-        <div class="upload-zone" id="upload-zone" onclick="document.getElementById('csv-input').click()" ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFile(event)">
-          <span class="upload-icon">📂</span>
-          <h3>Træk CSV-fil hertil</h3>
-          <p>eller klik for at vælge fil – eksporter fra MobilePay-portalen under Rapporter → Salg</p>
-        </div>
-        <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleFile(event)">
-        <div class="progress-bar" style="display:none" id="upload-progress">
-          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+      <div class="card">
+        <div class="card-title">Automatisk afstemning</div>
+        <p style="font-size:0.88rem;color:var(--muted);margin-bottom:0.9rem;line-height:1.6">
+          Systemet henter betalinger fra Vipps MobilePay hvert 10. minut. Medlemmer, der har betalt, bliver automatisk sat til <b>Aktiv</b>.
+          Du behøver ikke gøre noget. Vil du se nye betalinger med det samme, så tryk på knappen.
+        </p>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="hentMobilePayBetalinger()">Hent betalinger fra MobilePay nu</button>
         </div>
       </div>
 
-      <!-- Match resultater -->
-      <div id="match-results" style="display:none">
-        <div class="btn-group">
-          <button class="btn btn-primary" onclick="godkendAlle()">✅ Godkend alle auto-match</button>
-          <button class="btn btn-secondary" onclick="resetAfstemning()">↩ Upload ny fil</button>
+      <div class="card">
+        <div class="card-title">Registrér betaling manuelt</div>
+        <p style="font-size:0.88rem;color:var(--muted);margin-bottom:0.9rem;line-height:1.6">
+          Bruges til dem, der har betalt på anden måde, fx bankoverførsel eller kontant. Søg efter medlemmet, og markér som betalt.
+        </p>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-bottom:0.9rem">
+          <input type="text" id="bet-sog" placeholder="Søg navn, adresse, tlf, mail…" oninput="renderManuelBetaling()" style="flex:1;min-width:220px;padding:0.6rem 0.85rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream)">
+          <select id="bet-metode" style="padding:0.6rem 0.85rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream)">
+            <option value="bank">Bankoverførsel</option>
+            <option value="kontant">Kontant</option>
+            <option value="mobilepay">MobilePay (andet)</option>
+          </select>
         </div>
-
-        <!-- Auto-matchede -->
-        <div class="card match-section">
-          <div class="card-title" style="color:var(--ok)">✅ Automatisk matchet</div>
-          <div id="match-auto-list"></div>
-          <div class="empty" id="match-auto-empty" style="display:none">
-            <div class="empty-icon">🔍</div>
-            <h3>Ingen automatiske matches</h3>
-          </div>
-        </div>
-
-        <!-- Usikre matches -->
-        <div class="card match-section" id="match-usikker-card">
-          <div class="card-title" style="color:var(--warn)">⚠️ Usikker match – bekræft manuelt</div>
-          <div id="match-usikker-list"></div>
-          <div class="empty" id="match-usikker-empty" style="display:none">
-            <div class="empty-icon">👍</div>
-            <h3>Ingen usikre matches</h3>
-          </div>
-        </div>
-
-        <!-- Ingen match -->
-        <div class="card match-section" id="match-ingen-card">
-          <div class="card-title" style="color:var(--danger)">❌ Ingen match – håndter manuelt</div>
-          <p style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">
-            Disse betalinger kunne ikke matches. Søg i medlemslisten og afstem manuelt.
-          </p>
-          <div id="match-ingen-list"></div>
-          <div class="empty" id="match-ingen-empty" style="display:none">
-            <div class="empty-icon">🎉</div>
-            <h3>Alle betalinger matchet!</h3>
-          </div>
-        </div>
+        <div id="bet-resultater" style="font-size:0.9rem;color:var(--muted)">Skriv mindst 2 tegn for at søge.</div>
       </div>
     </div>
 
@@ -713,6 +686,64 @@ function showPage(id) {
   document.getElementById('page-' + id).classList.add('active');
   document.getElementById('nav-' + id).classList.add('active');
   sessionStorage.setItem('glud_admin_page', id);
+  if (id === 'log') loadLog();
+}
+
+
+// ── BETALINGER: MANUEL REGISTRERING ──────────────────────────────
+function escH(t) { return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderManuelBetaling() {
+  const box = document.getElementById('bet-resultater');
+  if (!box) return;
+  const q = (document.getElementById('bet-sog').value || '').trim().toLowerCase();
+  if (q.length < 2) { box.innerHTML = 'Skriv mindst 2 tegn for at søge.'; return; }
+  const hits = allMembers.filter(m => m.status !== 'frameldt' &&
+    `${m.fornavn} ${m.efternavn} ${m.navn2Fornavn||''} ${m.navn2Efternavn||''} ${m.adresse} ${m.tlf} ${m.mail||''} ${m.virksomhed||''}`.toLowerCase().includes(q));
+  if (!hits.length) { box.innerHTML = 'Ingen medlemmer fundet.'; return; }
+  box.innerHTML = hits.slice(0, 10).map(m => {
+    const beloeb = beloebFor(m);
+    const knap = m.status === 'aktiv'
+      ? '<span class="badge badge-aktiv">Har betalt</span>'
+      : `<button class="btn btn-primary btn-sm" onclick="markerManuelt('${escH(m.id)}')">Markér betalt (${beloeb} kr.)</button>`;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.6rem 0;border-top:1px solid var(--cream-dark)">
+      <div><div style="color:var(--text,#222);font-weight:600">${escH(m.fornavn)} ${escH(m.efternavn)}${m.type==='erhverv'?' <span class="badge badge-erhverv">Erhverv</span>':''}</div>
+      <div style="font-size:0.8rem">${escH(m.adresse)} · ${escH(m.tlf)} · <span class="badge badge-${escH(m.status)}">${escH(m.status)}</span></div></div>${knap}</div>`;
+  }).join('') + (hits.length > 10 ? `<div style="padding-top:0.6rem;font-size:0.8rem">…og ${hits.length - 10} flere. Skriv mere i søgefeltet.</div>` : '');
+}
+
+async function markerManuelt(id) {
+  const m = allMembers.find(x => x.id === id);
+  if (!m) return;
+  const sel = document.getElementById('bet-metode');
+  const metode = sel.value;
+  const tekst = sel.options[sel.selectedIndex].text;
+  if (!confirm(`Markér ${m.fornavn} ${m.efternavn} som betalt (${beloebFor(m)} kr., ${tekst})?`)) return;
+  const r = await apiJsonp('markBetalt', { ids: [id], aar: CONFIG.AARSTAL, metode: metode });
+  if (r && r.success && r.count > 0) {
+    toast(`${m.fornavn} ${m.efternavn} er markeret som betalt ✓`);
+    await loadAll();
+    renderManuelBetaling();
+  } else {
+    toast('Kunne ikke markere som betalt: ' + ((r && r.message) || 'ukendt fejl'), 'error');
+  }
+}
+
+// ── HISTORIK ─────────────────────────────────────────────────────
+async function loadLog() {
+  const tb = document.getElementById('log-tbody');
+  try {
+    const data = await sheetsGet('Log!A:D');
+    const rows = (data.values || []).slice(1).reverse().slice(0, 300);
+    if (!rows.length) { tb.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2rem">Ingen historik endnu.</td></tr>'; return; }
+    tb.innerHTML = rows.map(r => {
+      const d = new Date(r[0]);
+      const dato = isNaN(d) ? escH(r[0]) : d.toLocaleString('da-DK', { day:'numeric', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
+      return `<tr><td style="white-space:nowrap">${dato}</td><td>${escH(r[1])}</td><td>${escH(r[2])}</td><td>${escH(r[3])}</td></tr>`;
+    }).join('');
+  } catch (e) {
+    tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--danger);padding:2rem">Kunne ikke hente historik: ${escH(e.message)}</td></tr>`;
+  }
 }
 
 // ── DATA FRA GOOGLE SHEETS ───────────────────────────────────────
