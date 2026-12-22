@@ -500,7 +500,7 @@ Afmeld: {AFMELDLINK}</textarea>
         <label style="font-size:0.78rem;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--muted);display:block;margin-bottom:0.3rem">Besked</label>
         <textarea id="mail-text" rows="8" style="width:100%;padding:0.75rem;border:1.5px solid var(--cream-dark);border-radius:7px;font-family:inherit;font-size:0.9rem;background:var(--cream);resize:vertical">Hej {FORNAVN}
 
-Vil du støtte Glud og Omegns Borgerforening? Bliv medlem for kun {BELOEB} kr./år.
+Vil du fortsat støtte Glud og Omegns Borgerforening? Medlemskab: {BELOEB} kr./år.
 
 Betal her: {MPLINK}
 
@@ -521,10 +521,10 @@ indhold@gludby.dk</textarea>
           <button class="btn btn-primary" id="send-btn" onclick="confirmSendAlle()">📨 Send opkrævning</button>
         </div>
         <div style="font-size:0.78rem;color:var(--muted);margin-top:0.6rem" id="sms-info">
-          GatewayAPI · Afsender: Gludby.dk · Ca. 0,35 kr./SMS · <a href="https://gatewayapi.com" target="_blank" rel="noopener" style="color:var(--green)">Tjek saldo hos GatewayAPI</a>
+          GatewayAPI · Afsender: Gludby.dk · Ca. 0,30 kr./SMS · <a href="https://gatewayapi.com" target="_blank" rel="noopener" style="color:var(--green)">Tjek saldo hos GatewayAPI</a>
         </div>
         <div style="font-size:0.78rem;color:var(--muted);margin-top:0.3rem" id="mail-info">
-          Mails sendes fra indhold@gludby.dk via Google · Gratis (Google begrænser antal mails pr. dag)
+          Mails sendes fra indhold@gludby.dk via gludby.dk's egen mailserver · Gratis
         </div>
       </div>
     </div>
@@ -1599,7 +1599,7 @@ function updateSendSummary() {
   const modtagere = getModtagere();
   const sms = modtagere.filter(m => m.tlf).length;
   const mail = modtagere.filter(harMail).length;
-  const pris = (sms * 0.35).toFixed(2);
+  const pris = (sms * 0.30).toFixed(2);
   document.getElementById('send-summary').textContent =
     `${modtagere.length} modtagere valgt · ${sms} får SMS (ca. ${pris} kr.) · ${mail} får mail`;
 }
@@ -1664,7 +1664,7 @@ async function confirmSendAlle() {
   const minutter = Math.max(1, Math.round((sms * 2 + mail * 1) / 60));
   document.getElementById('confirm-send-text').textContent =
     `Du er ved at sende opkrævning til ${modtagere.length} medlemmer: ${sms} SMS og ${mail} mails. Det tager ca. ${minutter} minut(ter). Lad siden stå åben, til den siger færdig.`;
-  document.getElementById('confirm-send-pris').textContent = `ca. ${(sms * 0.35).toFixed(2)} kr. (SMS). Mails er gratis.`;
+  document.getElementById('confirm-send-pris').textContent = `ca. ${(sms * 0.30).toFixed(2)} kr. (SMS). Mails er gratis.`;
   document.getElementById('modal-confirm-send').classList.add('open');
 }
 
