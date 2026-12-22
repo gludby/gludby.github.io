@@ -476,9 +476,8 @@ th.sortable.desc span::after{content:"▼";opacity:1}
         <p style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">
           Brug <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{FORNAVN}</code> for personlig hilsen. <code style="background:var(--cream);padding:0.1rem 0.3rem;border-radius:3px">{BELOEB}</code> bliver automatisk 100 eller 750 kr. efter medlemstype.
         </p>
-        <textarea id="sms-text" oninput="updateSMSPreview()">Hej {FORNAVN}! Støt og bliv medlem af Glud Borgerforening, {BELOEB} kr./år.
+        <textarea id="sms-text" oninput="updateSMSPreview()">Hej {FORNAVN}! Vil du fortsat støtte Glud Borgerforening? Medlemskab: {BELOEB} kr./år.
 Betal: {MPLINK}
-
 Afmeld: {AFMELDLINK}</textarea>
         <div class="sms-counter" id="sms-counter">0 tegn</div>
 
