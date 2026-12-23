@@ -346,9 +346,9 @@ td:nth-child(3){white-space:nowrap}
 
       <div id="kontakt-alert" style="display:none;background:#FFF3E0;border:2px solid #E65000;border-radius:12px;padding:1.25rem;margin-bottom:1.25rem;animation:pulse 2s infinite">
         <div style="display:flex;align-items:center;gap:0.75rem">
-          <span style="font-size:1.8rem">📞</span>
+          <span style="font-size:1.8rem">🔔</span>
           <div>
-            <div style="font-weight:700;color:#E65000;font-size:1rem" id="kontakt-alert-titel">Afventer kontakt!</div>
+            <div style="font-weight:700;color:#E65000;font-size:1rem" id="kontakt-alert-titel">Kræver handling</div>
             <div style="font-size:0.85rem;color:#555;margin-top:0.2rem" id="kontakt-alert-tekst"></div>
           </div>
           <button class="btn btn-sm" style="margin-left:auto;background:#E65000;color:white" onclick="showPage('medlemmer')">Se medlemmer →</button>
@@ -862,18 +862,20 @@ function renderOverblik() {
   // Dublet-detektion
   detectDubletter();
 
-  const ventende = allMembers.filter(m => 
-    (m.betalingsønske === 'kontakt' || m['betalingsønske'] === 'kontakt') && 
-    m.status === 'ny'
+  const ventende = allMembers.filter(m =>
+    (m.betalingsønske === 'kontakt' || m.betalingsønske === 'bankoverførsel') &&
+    (m.status === 'ny' || m.status === 'kontaktet')
   );
 
   const alertEl = document.getElementById('kontakt-alert');
   if (ventende.length > 0) {
     alertEl.style.display = 'block';
-    document.getElementById('kontakt-alert-titel').textContent = 
-      `${ventende.length} ${ventende.length === 1 ? 'person venter' : 'personer venter'} på at blive kontaktet!`;
-    document.getElementById('kontakt-alert-tekst').textContent = 
-      ventende.map(m => m.fornavn + ' ' + m.efternavn).join(', ');
+    document.getElementById('kontakt-alert-titel').textContent =
+      `${ventende.length} ${ventende.length === 1 ? 'tilmelding kræver' : 'tilmeldinger kræver'} handling fra dig`;
+    document.getElementById('kontakt-alert-tekst').innerHTML = ventende.map(m => {
+      const hvad = m.betalingsønske === 'kontakt' ? 'ring op' : 'tjek kontoen (bankoverførsel)';
+      return `<div style="margin-top:0.2rem"><strong>${escH(m.fornavn)} ${escH(m.efternavn)}</strong> · ${m.tlf ? formatTlf(m.tlf) : 'ingen tlf.'} · ${hvad}</div>`;
+    }).join('');
   } else {
     alertEl.style.display = 'none';
   }
