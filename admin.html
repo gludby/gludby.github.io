@@ -657,9 +657,7 @@ indhold@gludby.dk</textarea>
 // ── KONFIGURATION ────────────────────────────────────────────────
 const CONFIG = {
   APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxMQqvWDoKkjSzSJLi2-rO27b6Co96vyIUwyZiH8NFF6k1PHzHXw0wB0pitBSfnsvnwww/exec',
-  SHEETS_API_KEY:  'AIzaSyA7EE66oa15CgVoN9SeL6u-NnxwshPymN8',
   SHEET_ID:        '1AqZpS-fNJACJ0mUOukwZVYNE-U6sMKmycwASldD3ivA',
-  PASSWORD:        'glud2026',
   MOBILEPAY_NR:    '29101',
   KONTO_NR:        '4727 - 4185293',
   GATEWAYAPI_KEY:  'DIN_GATEWAYAPI_NOEGLE',
@@ -677,13 +675,20 @@ let currentFilter = 'alle';
 let matchResults = { auto: [], usikker: [], ingen: [] };
 
 // ── LOGIN ────────────────────────────────────────────────────────
-function doLogin() {
+async function doLogin() {
   const pw = document.getElementById('pw-input').value;
-  if (pw === CONFIG.PASSWORD) {
+  const err = document.getElementById('login-error');
+  err.style.display = 'none';
+  if (!pw) return;
+  sessionStorage.setItem('glud_admin_key', pw);
+  const r = await apiJsonp('login', {});
+  if (r && r.success) {
     sessionStorage.setItem('glud_admin_auth', '1');
     visAdmin();
   } else {
-    document.getElementById('login-error').style.display = 'block';
+    sessionStorage.removeItem('glud_admin_key');
+    err.textContent = (r && r.message && r.message !== 'Ingen adgang') ? r.message : 'Forkert adgangskode';
+    err.style.display = 'block';
     document.getElementById('pw-input').value = '';
     document.getElementById('pw-input').focus();
   }
@@ -699,6 +704,7 @@ function visAdmin() {
 }
 function logout() { 
   sessionStorage.removeItem('glud_admin_auth');
+  sessionStorage.removeItem('glud_admin_key');
   location.reload(); 
 }
 // Tjek om allerede logget ind
@@ -741,16 +747,16 @@ async function loadLog() {
 
 // ── DATA FRA GOOGLE SHEETS ───────────────────────────────────────
 // Læs data via Google Sheets API (ingen CORS)
+function adminKey() { return sessionStorage.getItem('glud_admin_key') || ''; }
 async function sheetsGet(range) {
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${CONFIG.SHEET_ID}/values/${encodeURIComponent(range)}?key=${CONFIG.SHEETS_API_KEY}&_=${Date.now()}`;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error('Sheets API fejl: ' + resp.status);
-  return resp.json();
+  const r = await apiJsonp('getRange', { range });
+  if (!r || !r.success) throw new Error((r && r.message) || 'Kunne ikke hente data');
+  return { values: r.values };
 }
 
 // Skriv data via Apps Script (no-cors - fire and forget)
 async function api(action, data={}) {
-  const payload = JSON.stringify({ action, ...data });
+  const payload = JSON.stringify({ action, key: adminKey(), ...data });
   const url = CONFIG.APPS_SCRIPT_URL + '?data=' + encodeURIComponent(payload);
   // no-cors: data sendes afsted men vi kan ikke læse svar
   fetch(url, { method: 'GET', mode: 'no-cors' }).catch(() => {});
@@ -761,11 +767,15 @@ async function api(action, data={}) {
 function apiJsonp(action, data) {
   return new Promise(function(resolve) {
     const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
-    const payload = JSON.stringify(Object.assign({ action: action }, data || {}));
+    const payload = JSON.stringify(Object.assign({ action: action, key: adminKey() }, data || {}));
     const s = document.createElement('script');
     const timer = setTimeout(function() { cleanup(); resolve({ success: false, message: 'Ingen svar fra serveren' }); }, 60000);
     function cleanup() { clearTimeout(timer); delete window[cb]; if (s.parentNode) s.parentNode.removeChild(s); }
-    window[cb] = function(r) { cleanup(); resolve(r); };
+    window[cb] = function(r) {
+      cleanup();
+      if (r && r.message === 'Ingen adgang' && action !== 'login') { sessionStorage.removeItem('glud_admin_auth'); sessionStorage.removeItem('glud_admin_key'); alert('Din session er udløbet. Log ind igen.'); location.reload(); return; }
+      resolve(r);
+    };
     s.onerror = function() { cleanup(); resolve({ success: false, message: 'Kunne ikke kontakte serveren' }); };
     s.src = CONFIG.APPS_SCRIPT_URL + '?data=' + encodeURIComponent(payload) + '&callback=' + cb;
     document.body.appendChild(s);
@@ -1583,7 +1593,7 @@ async function sendSMSViaGateway(numbers, message) {
   const results = [];
   for (const tlf of numbers) {
     let lastResponse = null;
-    const payload = JSON.stringify({ action: 'sendSms', tlf, besked: message });
+    const payload = JSON.stringify({ action: 'sendSms', key: adminKey(), tlf, besked: message });
     await new Promise((resolve, reject) => {
       const cbName = 'cb_' + Date.now();
       window[cbName] = function(data) {
