@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2026.12.31-1</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2026.12.31-2</div>
   </div>
 </div>
 
@@ -305,13 +305,16 @@ td:nth-child(3){white-space:nowrap}
       <div class="nav-item" onclick="showPage('udsendelse')" id="nav-udsendelse">
         <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.5 18-4-7.5L3 9.5 21 3z"/></svg></span> Udsend opkrævning
       </div>
+      <div class="nav-item" onclick="showPage('regnskab')" id="nav-regnskab">
+        <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></svg></span> Regnskab
+      </div>
       <div class="nav-item" onclick="showPage('log')" id="nav-log">
         <span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span> Historik
       </div>
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2026.12.31-1</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2026.12.31-2</div>
     </div>
   </div>
 
@@ -532,6 +535,49 @@ indhold@gludby.dk</textarea>
       </div>
     </div>
 
+    <!-- REGNSKAB -->
+    <div class="page" id="page-regnskab">
+      <div class="page-title">Regnskab</div>
+      <div class="page-sub">Kontoudtog, kategorier og bilagsnumre</div>
+
+      <div class="card">
+        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center">
+          <label style="font-size:0.85rem;color:var(--muted)">Regnskabsår
+            <select id="rg-aar" onchange="rgVisAar(this.value)" style="margin-left:0.4rem;padding:0.45rem 0.7rem;border:1px solid #D5DEE7;border-radius:10px;font-family:inherit;background:#fff"></select>
+          </label>
+          <button class="btn btn-primary" onclick="document.getElementById('rg-fil').click()">Upload kontoudtog (CSV)</button>
+          <input type="file" id="rg-fil" accept=".csv,.txt" style="display:none" onchange="rgUpload(event)">
+          <button class="btn btn-secondary" onclick="rgTildelBilag()">Tildel bilagsnumre</button>
+          <button class="btn btn-secondary" onclick="rgEksport()">Hent liste til revisor (CSV)</button>
+        </div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.7rem">Upload banens CSV-fil fra Danske Bank. Linjer, der allerede er hentet, springes over, så du trygt kan uploade en ny fil med de nyeste linjer. Nye år: upload bare det nye års kontoudtog.</div>
+      </div>
+
+      <div class="stats-grid" id="rg-stats"></div>
+
+      <div class="card">
+        <div class="card-title">Oversigt pr. kategori</div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Kategori</th><th style="text-align:right">Antal</th><th style="text-align:right">Beløb (kr.)</th></tr></thead>
+          <tbody id="rg-oversigt"></tbody>
+        </table></div>
+        <div id="rg-afstemning" style="margin-top:0.9rem;font-size:0.88rem"></div>
+      </div>
+
+      <div class="card" style="padding:0">
+        <div style="padding:1.1rem 1.25rem 0.4rem" class="filter-bar">
+          <button class="filter-btn active" onclick="rgFilter('alle',this)">Alle</button>
+          <button class="filter-btn" onclick="rgFilter('kat',this)">Mangler kategori</button>
+          <button class="filter-btn" onclick="rgFilter('bilag',this)">Mangler bilag</button>
+          <input type="text" id="rg-soeg" placeholder="Søg i tekst…" oninput="rgRender()" style="margin-left:auto">
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Dato</th><th>Tekst</th><th style="text-align:right">Beløb</th><th style="text-align:right">Saldo</th><th>Kategori</th><th>Bilagsnr.</th><th>Note</th></tr></thead>
+          <tbody id="rg-tbody"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Indlæser…</td></tr></tbody>
+        </table></div>
+      </div>
+    </div>
+
     <!-- LOG -->
     <div class="page" id="page-log">
       <div class="page-title">Historik</div>
@@ -724,6 +770,7 @@ function showPage(id) {
   document.getElementById('nav-' + id).classList.add('active');
   sessionStorage.setItem('glud_admin_page', id);
   if (id === 'log') loadLog();
+  if (id === 'regnskab') loadRegnskab();
 }
 
 
@@ -1800,6 +1847,229 @@ function toast(msg, type='ok') {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
+
+// ── REGNSKAB ─────────────────────────────────────────────────────
+const RG_KATEGORIER = [
+  'Kontingent','Erhvervsabonnement','Tilskud, Hedensted Kommune','Vedligeholdelse og fonde','Arrangementer, indtægter','Andre indtægter',
+  'Generalforsamling','Arrangementer, udgifter','Forplejning','Kontorartikler','Hjemmeside','Annoncer og reklamer','Telefon/SMS',
+  'Gebyr Danske Bank','Gebyr MobilePay','Vedligeholdelse','Borgerbudget','Øreafrunding',
+  'Kasse til bank (ikke resultat)','? Afklares'
+];
+const RG_UDEN_RESULTAT = 'Kasse til bank (ikke resultat)';
+const RG_UAFKLARET = '? Afklares';
+let rgRows = [];
+let rgAar = new Date().getFullYear();
+let rgFilterVal = 'alle';
+let rgKoe = {};
+let rgTimer = null;
+
+function rgFmt(n) { return Number(n).toLocaleString('da-DK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+function rgGaet(tekst, beloeb) {
+  const t = String(tekst || '').toLowerCase();
+  if (/gigahost|onlinecity/.test(t)) return 'Hjemmeside';
+  if (/facebk|facebook/.test(t)) return 'Annoncer og reklamer';
+  if (/gatewayapi/.test(t)) return 'Telefon/SMS';
+  if (/smørrebrød/.test(t)) return 'Forplejning';
+  if (/gebyrer ifølge nota/.test(t)) return 'Gebyr Danske Bank';
+  if (/vipps mobilepay/.test(t) && beloeb < 0) return 'Gebyr MobilePay';
+  if (/hedensted kommune/.test(t)) return 'Tilskud, Hedensted Kommune';
+  if (/gger.?andelen/.test(t)) return 'Andre indtægter';
+  if (/claus jensen/.test(t)) return RG_UDEN_RESULTAT;
+  if (beloeb > 0 && /^\d{12,}$/.test(t.trim())) return 'Kontingent';
+  if (beloeb > 0 && /laursen/.test(t)) return 'Kontingent';
+  return RG_UAFKLARET;
+}
+
+function rgParseTal(s) {
+  s = String(s == null ? '' : s).trim().replace(/\s/g, '');
+  if (!s) return NaN;
+  return parseFloat(s.replace(/\./g, '').replace(',', '.'));
+}
+
+function rgSplit(linje) {
+  const ud = []; let felt = '', ind = false;
+  for (let i = 0; i < linje.length; i++) {
+    const ch = linje[i];
+    if (ch === '"') { if (ind && linje[i + 1] === '"') { felt += '"'; i++; } else ind = !ind; }
+    else if (ch === ';' && !ind) { ud.push(felt); felt = ''; }
+    else felt += ch;
+  }
+  ud.push(felt);
+  return ud.map(x => x.trim());
+}
+
+function rgParseCSV(tekst) {
+  const linjer = tekst.split(/\r?\n/).filter(l => l.trim());
+  if (linjer.length < 2) return [];
+  const hd = rgSplit(linjer[0]).map(x => x.toLowerCase());
+  let iD = hd.indexOf('dato'), iT = hd.indexOf('tekst'), iB = hd.findIndex(x => x.indexOf('bel') === 0), iS = hd.indexOf('saldo');
+  if (iD < 0) iD = 0; if (iT < 0) iT = 1; if (iB < 0) iB = 2; if (iS < 0) iS = 3;
+  const rows = [];
+  for (let i = 1; i < linjer.length; i++) {
+    const f = rgSplit(linjer[i]);
+    const dato = f[iD] || '';
+    if (!/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(dato)) continue;
+    const beloeb = rgParseTal(f[iB]), saldo = rgParseTal(f[iS]);
+    if (isNaN(beloeb) || isNaN(saldo)) continue;
+    rows.push({ dato, tekst: f[iT] || '', beloeb, saldo });
+  }
+  const tilIso = d => { const p = d.split('.'); return p[2] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[0]).slice(-2); };
+  if (rows.length > 1 && tilIso(rows[0].dato) > tilIso(rows[rows.length - 1].dato)) rows.reverse();
+  rows.forEach(r => { r.kategori = rgGaet(r.tekst, r.beloeb); });
+  return rows;
+}
+
+function rgUpload(ev) {
+  const fil = ev.target.files[0];
+  if (!fil) return;
+  const rd = new FileReader();
+  rd.onload = async e => {
+    const rows = rgParseCSV(e.target.result);
+    ev.target.value = '';
+    if (!rows.length) return toast('Kunne ikke finde linjer i filen. Er det kontoudtog fra Danske Bank (CSV)?', 'error');
+    if (!confirm(`${rows.length} linjer fundet, fra ${rows[0].dato} til ${rows[rows.length - 1].dato}.\n\nUpload dem? Linjer, der allerede er hentet, springes over.`)) return;
+    const foer = rgRows.length;
+    toast('Uploader…');
+    try {
+      fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'importRegnskab', key: adminKey(), rows }) }).catch(() => {});
+    } catch (err) { return toast('Upload fejlede: ' + err.message, 'error'); }
+    for (let forsoeg = 0; forsoeg < 6; forsoeg++) {
+      await new Promise(r => setTimeout(r, 2500));
+      await loadRegnskab(true);
+      if (rgRows.length > foer) break;
+    }
+    const nye = rgRows.length - foer;
+    toast(nye > 0 ? nye + ' nye linjer hentet' : 'Ingen nye linjer (alt fandtes allerede, eller serveren svarede ikke)', nye > 0 ? 'ok' : 'warn');
+  };
+  rd.readAsText(fil, 'windows-1252');
+}
+
+async function loadRegnskab(stille) {
+  const r = await apiJsonp('getRegnskab', {});
+  if (!r || !r.success) { if (!stille) toast('Kunne ikke hente regnskab: ' + ((r && r.message) || 'ukendt fejl'), 'error'); return; }
+  rgRows = r.rows || [];
+  const aar = Array.from(new Set(rgRows.map(x => Number(x.aar)).concat([new Date().getFullYear()]))).sort((a, b) => b - a);
+  if (aar.indexOf(rgAar) === -1) rgAar = aar[0];
+  const sel = document.getElementById('rg-aar');
+  sel.innerHTML = aar.map(a => `<option value="${a}"${a === rgAar ? ' selected' : ''}>${a}</option>`).join('');
+  rgRender();
+}
+function rgVisAar(a) { rgAar = Number(a); rgRender(); }
+function rgFilter(f, el) {
+  rgFilterVal = f;
+  document.querySelectorAll('#page-regnskab .filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  rgRender();
+}
+function rgAarRows() { return rgRows.filter(x => Number(x.aar) === rgAar); }
+function rgMangler(x) { return !x.kategori || x.kategori === RG_UAFKLARET; }
+
+function rgRender() {
+  const alle = rgAarRows();
+  // statistik
+  const mKat = alle.filter(rgMangler).length;
+  const mBilag = alle.filter(x => !x.bilagsnr).length;
+  document.getElementById('rg-stats').innerHTML =
+    `<div class="stat-card"><div class="stat-value">${alle.length}</div><div class="stat-label">Posteringer</div></div>` +
+    `<div class="stat-card warn"><div class="stat-value">${mKat}</div><div class="stat-label">Mangler kategori</div></div>` +
+    `<div class="stat-card warn"><div class="stat-value">${mBilag}</div><div class="stat-label">Mangler bilagsnr.</div></div>`;
+  // oversigt
+  const sumPr = {};
+  alle.forEach(x => { const k = x.kategori || RG_UAFKLARET; (sumPr[k] = sumPr[k] || { n: 0, s: 0 }); sumPr[k].n++; sumPr[k].s += Number(x.beloeb); });
+  const raekker = Object.keys(sumPr).sort((a, b) => RG_KATEGORIER.indexOf(a) - RG_KATEGORIER.indexOf(b));
+  let resultat = 0;
+  raekker.forEach(k => { if (k !== RG_UDEN_RESULTAT && k !== RG_UAFKLARET) resultat += sumPr[k].s; });
+  document.getElementById('rg-oversigt').innerHTML = raekker.length
+    ? raekker.map(k => `<tr${k === RG_UAFKLARET ? ' style="background:#FFF8E1"' : ''}><td>${escH(k)}</td><td style="text-align:right">${sumPr[k].n}</td><td style="text-align:right">${rgFmt(sumPr[k].s)}</td></tr>`).join('') +
+      `<tr><td><strong>Resultat uden uafklarede og kasse</strong></td><td></td><td style="text-align:right"><strong>${rgFmt(resultat)}</strong></td></tr>`
+    : '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:1.5rem">Ingen posteringer endnu. Upload et kontoudtog.</td></tr>';
+  // afstemning mod banken
+  const af = document.getElementById('rg-afstemning');
+  if (alle.length) {
+    const aaben = Number(alle[0].saldo) - Number(alle[0].beloeb);
+    const bev = alle.reduce((s, x) => s + Number(x.beloeb), 0);
+    const slut = Number(alle[alle.length - 1].saldo);
+    const diff = Math.round((aaben + bev - slut) * 100) / 100;
+    af.innerHTML = `Åbningssaldo ${rgFmt(aaben)} kr. + bevægelse ${rgFmt(bev)} kr. = ${rgFmt(aaben + bev)} kr. · Banken: ${rgFmt(slut)} kr. · ` +
+      (diff === 0 ? '<strong style="color:var(--ok)">Stemmer med banken ✓</strong>' : `<strong style="color:var(--danger)">Forskel ${rgFmt(diff)} kr. (mangler der linjer?)</strong>`);
+  } else af.innerHTML = '';
+  // linjer
+  const soeg = (document.getElementById('rg-soeg').value || '').toLowerCase();
+  let vis = alle;
+  if (rgFilterVal === 'kat') vis = vis.filter(rgMangler);
+  if (rgFilterVal === 'bilag') vis = vis.filter(x => !x.bilagsnr);
+  if (soeg) vis = vis.filter(x => String(x.tekst).toLowerCase().indexOf(soeg) !== -1);
+  const tb = document.getElementById('rg-tbody');
+  if (!vis.length) { tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
+  const optHTML = valgt => RG_KATEGORIER.map(k => `<option value="${escH(k)}"${k === valgt ? ' selected' : ''}>${escH(k)}</option>`).join('');
+  tb.innerHTML = vis.map(x => {
+    const b = Number(x.beloeb);
+    const dato = x.dato.split('-').reverse().join('.');
+    const kat = x.kategori || RG_UAFKLARET;
+    return `<tr${rgMangler(x) ? ' style="background:#FFF8E1"' : ''}>
+      <td style="white-space:nowrap;font-size:0.83rem">${dato}</td>
+      <td style="font-size:0.83rem;max-width:280px;word-break:break-word">${escH(x.tekst)}</td>
+      <td style="text-align:right;white-space:nowrap;color:${b < 0 ? 'var(--danger)' : '#1E8449'}">${rgFmt(b)}</td>
+      <td style="text-align:right;white-space:nowrap;font-size:0.8rem;color:var(--muted)">${rgFmt(x.saldo)}</td>
+      <td><select onchange="rgRet('${x.id}','kategori',this.value)" style="padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem;max-width:200px">${optHTML(kat)}</select></td>
+      <td><input type="text" value="${escH(x.bilagsnr)}" onchange="rgRet('${x.id}','bilagsnr',this.value.trim())" style="width:92px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
+      <td><input type="text" value="${escH(x.noter)}" onchange="rgRet('${x.id}','noter',this.value)" style="width:170px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
+    </tr>`;
+  }).join('');
+}
+
+function rgRet(id, felt, vaerdi) {
+  const x = rgRows.find(r => r.id === id);
+  if (!x) return;
+  x[felt] = vaerdi;
+  (rgKoe[id] = rgKoe[id] || { id })[felt] = vaerdi;
+  clearTimeout(rgTimer);
+  rgTimer = setTimeout(rgSend, 700);
+  if (felt === 'kategori') rgRenderOversigtKun();
+}
+function rgRenderOversigtKun() { const y = window.scrollY; rgRender(); window.scrollTo(0, y); }
+
+async function rgSend() {
+  const ups = Object.values(rgKoe);
+  rgKoe = {};
+  for (let i = 0; i < ups.length; i += 10) {
+    const r = await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 10) });
+    if (!r || !r.success) { toast('Kunne ikke gemme: ' + ((r && r.message) || 'ukendt fejl') + '. Tryk F5 og prøv igen.', 'error'); return; }
+  }
+  toast('Gemt');
+}
+
+async function rgTildelBilag() {
+  const alle = rgAarRows();
+  const mangler = alle.filter(x => !x.bilagsnr);
+  if (!mangler.length) return toast('Alle linjer har allerede et bilagsnummer');
+  let max = 0;
+  alle.forEach(x => { const m = /-(\d+)$/.exec(x.bilagsnr || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+  if (!confirm(`Tildel fortløbende bilagsnumre til ${mangler.length} linjer, fra ${rgAar}-${('00' + (max + 1)).slice(-3)}?\n\nBilagsnummeret skrives på kvitteringen, så den kan findes igen.`)) return;
+  const ups = mangler.map((x, i) => ({ id: x.id, bilagsnr: rgAar + '-' + ('00' + (max + 1 + i)).slice(-3) }));
+  toast('Tildeler bilagsnumre…');
+  for (let i = 0; i < ups.length; i += 12) {
+    const r = await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 12) });
+    if (!r || !r.success) return toast('Fejl under tildeling: ' + ((r && r.message) || 'ukendt'), 'error');
+  }
+  await loadRegnskab(true);
+  toast(ups.length + ' bilagsnumre tildelt');
+}
+
+function rgEksport() {
+  const alle = rgAarRows();
+  if (!alle.length) return toast('Ingen linjer at hente', 'warn');
+  const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+  const linjer = [['Bilagsnr', 'Dato', 'Tekst', 'Beløb', 'Kategori', 'Note'].map(q).join(';')];
+  alle.forEach(x => linjer.push([x.bilagsnr, x.dato.split('-').reverse().join('.'), x.tekst, rgFmt(x.beloeb).replace(/\./g, ''), x.kategori, x.noter].map(q).join(';')));
+  const blob = new Blob(['\uFEFF' + linjer.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'Posteringer-' + rgAar + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
 // Init SMS preview
 updateSMSPreview();
 document.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListener('change', updateSendSummary));
@@ -1807,4 +2077,3 @@ document.querySelectorAll('input[type=checkbox]').forEach(cb => cb.addEventListe
 
 </body>
 </html>
-
