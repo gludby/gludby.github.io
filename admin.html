@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2026.12.31-2</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2026.12.31-3</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2026.12.31-2</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2026.12.31-3</div>
     </div>
   </div>
 
@@ -1852,7 +1852,7 @@ function toast(msg, type='ok') {
 const RG_KATEGORIER = [
   'Kontingent','Erhvervsabonnement','Tilskud, Hedensted Kommune','Vedligeholdelse og fonde','Arrangementer, indtægter','Andre indtægter',
   'Generalforsamling','Arrangementer, udgifter','Forplejning','Kontorartikler','Hjemmeside','Annoncer og reklamer','Telefon/SMS',
-  'Gebyr Danske Bank','Gebyr MobilePay','Vedligeholdelse','Borgerbudget','Øreafrunding',
+  'Gebyr Danske Bank','Gebyr MobilePay','Inkasso, MobilePay','Regnskabsprogram (Billy)','Bøde/erstatning, billedbrug','Vedligeholdelse','Borgerbudget','Regulering/øreafrunding',
   'Kasse til bank (ikke resultat)','? Afklares'
 ];
 const RG_UDEN_RESULTAT = 'Kasse til bank (ikke resultat)';
@@ -1873,7 +1873,13 @@ function rgGaet(tekst, beloeb) {
   if (/smørrebrød/.test(t)) return 'Forplejning';
   if (/gebyrer ifølge nota/.test(t)) return 'Gebyr Danske Bank';
   if (/vipps mobilepay/.test(t) && beloeb < 0) return 'Gebyr MobilePay';
-  if (/hedensted kommune/.test(t)) return 'Tilskud, Hedensted Kommune';
+  if (/hedensted kommune/.test(t)) return beloeb > 10000 ? 'Vedligeholdelse og fonde' : 'Tilskud, Hedensted Kommune';
+  if (/shine denmark/.test(t)) return 'Regnskabsprogram (Billy)';
+  if (/runway/.test(t)) return 'Regulering/øreafrunding';
+  if (/collectia/.test(t)) return 'Inkasso, MobilePay';
+  if (/copyright agent/.test(t)) return 'Bøde/erstatning, billedbrug';
+  if (/martensen/.test(t)) return 'Vedligeholdelse';
+  if (/hørning installation|skilte glud park|dan egtved|ejdal|klip & fræs|henriks skovservice|alge-?bek/.test(t)) return 'Vedligeholdelse og fonde';
   if (/gger.?andelen/.test(t)) return 'Andre indtægter';
   if (/claus jensen/.test(t)) return RG_UDEN_RESULTAT;
   if (beloeb > 0 && /^\d{12,}$/.test(t.trim())) return 'Kontingent';
@@ -2046,8 +2052,8 @@ async function rgTildelBilag() {
   if (!mangler.length) return toast('Alle linjer har allerede et bilagsnummer');
   let max = 0;
   alle.forEach(x => { const m = /-(\d+)$/.exec(x.bilagsnr || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-  if (!confirm(`Tildel fortløbende bilagsnumre til ${mangler.length} linjer, fra ${rgAar}-${('00' + (max + 1)).slice(-3)}?\n\nBilagsnummeret skrives på kvitteringen, så den kan findes igen.`)) return;
-  const ups = mangler.map((x, i) => ({ id: x.id, bilagsnr: rgAar + '-' + ('00' + (max + 1 + i)).slice(-3) }));
+  if (!confirm(`Tildel fortløbende bilagsnumre til ${mangler.length} linjer, fra ${String(rgAar).slice(-2)}-${('00' + (max + 1)).slice(-3)}?\n\nBilagsnummeret skrives på kvitteringen, så den kan findes igen.`)) return;
+  const ups = mangler.map((x, i) => ({ id: x.id, bilagsnr: String(rgAar).slice(-2) + '-' + ('00' + (max + 1 + i)).slice(-3) }));
   toast('Tildeler bilagsnumre…');
   for (let i = 0; i < ups.length; i += 12) {
     const r = await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 12) });
