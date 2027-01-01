@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-1</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-2</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-1</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-2</div>
     </div>
   </div>
 
@@ -1118,11 +1118,49 @@ function detectDubletter() {
       <div style="font-size:0.8rem;color:#b07d00;margin-bottom:0.5rem"><strong>Hvorfor:</strong> ${escH(p.grunde.join(', '))}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">${kort(p.a, 'Ældste post')}${kort(p.b, 'Nyeste post')}</div>
       <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.75rem">
-        <button class="btn btn-sm btn-primary" onclick="dubBehold('${p.a.id}','${p.b.id}')">Behold ældste, fjern nyeste</button>
-        <button class="btn btn-sm btn-primary" onclick="dubBehold('${p.b.id}','${p.a.id}')">Behold nyeste, fjern ældste</button>
+        <button class="btn btn-sm btn-primary" onclick="dubFlet('${p.a.id}','${p.b.id}')">🔀 Flet (anbefalet)</button>
+        <button class="btn btn-sm btn-secondary" onclick="dubBehold('${p.a.id}','${p.b.id}')">Behold kun ældste</button>
+        <button class="btn btn-sm btn-secondary" onclick="dubBehold('${p.b.id}','${p.a.id}')">Behold kun nyeste</button>
         <button class="btn btn-sm btn-secondary" onclick="dubBegge('${p.a.id}','${p.b.id}')">De er forskellige, bevar begge</button>
       </div>
     </div>`).join('');
+}
+
+function dubFlet(idA, idB) {
+  const a = allMembers.find(m => m.id === idA), b = allMembers.find(m => m.id === idB);
+  if (!a || !b) return;
+  const rang = s => ({ aktiv: 3, kontaktet: 2, ny: 2, inaktiv: 1 }[s] || 0);
+  // basen er posten med bedst status (betalt vinder), ved lighed den nyeste
+  const base = rang(a.status) > rang(b.status) ? a : b;
+  const anden = base === a ? b : a;
+  const ny = Object.assign({}, base);
+  const fyldt = [], noter = [];
+  ['tlf', 'mail', 'navn2Fornavn', 'navn2Efternavn', 'betalingsønske'].forEach(f => {
+    if (!ny[f] && anden[f]) { ny[f] = anden[f]; fyldt.push(f === 'navn2Fornavn' || f === 'navn2Efternavn' ? 'navn 2' : f); }
+  });
+  if (anden.tlf && dubTlf_(anden.tlf) !== dubTlf_(ny.tlf)) noter.push('tlf ' + anden.tlf);
+  if (anden.mail && String(anden.mail).toLowerCase() !== String(ny.mail || '').toLowerCase()) noter.push('mail ' + anden.mail);
+  const navnA = (anden.fornavn + ' ' + anden.efternavn).trim(), navnB = (ny.fornavn + ' ' + ny.efternavn).trim();
+  if (navnA.toLowerCase() !== navnB.toLowerCase()) noter.push('tidl. navn ' + navnA);
+  const tekst = 'Flet til én post:\n\n' +
+    '• Navn: ' + navnB + (ny.navn2Fornavn ? ' og ' + ny.navn2Fornavn : '') + '\n' +
+    '• Status: ' + ny.status + ' (fra den bedste post)\n' +
+    '• Tlf: ' + (ny.tlf || '–') + '   Mail: ' + (ny.mail || '–') + '\n' +
+    (fyldt.length ? '• Hentet fra den anden post: ' + fyldt.join(', ') + '\n' : '') +
+    (noter.length ? '• Skrives i noter: ' + noter.join(', ') + '\n' : '') +
+    '\nDen anden post sættes til frameldt. Fortsæt?';
+  if (!confirm(tekst)) return;
+  (async () => {
+    await api('updateMember', {
+      id: ny.id, fornavn: ny.fornavn, efternavn: ny.efternavn, adresse: ny.adresse, postnr: ny.postnr, by: ny.by,
+      tlf: ny.tlf, mail: ny.mail, type: ny.type, status: ny.status,
+      noter: ((ny.noter ? ny.noter + ' | ' : '') + (noter.length ? 'Flettet: ' + noter.join(', ') : '')).substring(0, 300),
+      navn2Fornavn: ny.navn2Fornavn || '', navn2Efternavn: ny.navn2Efternavn || '', betalingsønske: ny.betalingsønske
+    });
+    await api('updateStatus', { id: anden.id, status: 'frameldt' });
+    toast('Posterne er flettet');
+    await loadData();
+  })();
 }
 
 async function dubBehold(keepId, fjernId) {
