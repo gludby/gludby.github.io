@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-17</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-18</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-17</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-18</div>
     </div>
   </div>
 
@@ -2007,7 +2007,9 @@ function rgUpload(ev) {
     const rows = rgParseCSV(e.target.result);
     ev.target.value = '';
     if (!rows.length) return toast('Kunne ikke finde linjer i filen. Er det kontoudtog fra Danske Bank (CSV)?', 'error');
-    if (!confirm(`${rows.length} linjer fundet, fra ${rows[0].dato} til ${rows[rows.length - 1].dato}.\n\nUpload dem? Linjer, der allerede er hentet, springes over.`)) return;
+    const pr = {}; rows.forEach(r => { const y = r.dato.split('.')[2]; pr[y] = (pr[y] || 0) + 1; });
+    const delt = Object.keys(pr).sort().map(y => pr[y] + ' til regnskab ' + y).join(', ');
+    if (!confirm(`${rows.length} linjer fundet, fra ${rows[0].dato} til ${rows[rows.length - 1].dato}.\n\nDe fordeles efter dato: ${delt}.\nLinjer dateret i det nye år lægges automatisk i det nye års regnskab.\n\nUpload dem? Linjer, der allerede er hentet, springes over.`)) return;
     const foer = rgRows.length;
     rgMeld('Uploader kontoudtog… et øjeblik', 'info');
     try {
