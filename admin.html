@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-13</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-14</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-13</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-14</div>
     </div>
   </div>
 
@@ -2299,9 +2299,9 @@ function rgRegnskabHTML(aar, udestaaende) {
 function rgUdskrivRegnskab() {
   const kilde = document.getElementById('rg-regnskab').cloneNode(true);
   kilde.querySelectorAll('.no-print').forEach(n => n.remove());
-  const titel = 'Regnskab ' + rgAar + ' - Glud og Omegns Borgerforening';
-  const css = '@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}body{font-family:Arial,Helvetica,sans-serif;color:#1d2b36;padding:16mm 18mm;font-size:11px;position:relative}' +
-    'table{width:100%;border-collapse:collapse;font-size:11px}td,th{padding:3px 6px!important}tr{page-break-inside:avoid}' +
+  const titel = (window.rgUdest ? 'KLADDE ' : '') + 'Regnskab ' + rgAar + ' - Glud Borgerforening';
+  const css = '@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}body{font-family:Arial,Helvetica,sans-serif;color:#1d2b36;padding:16mm 20mm;font-size:9.5pt;position:relative;width:170mm}' +
+    'table{width:100%;border-collapse:collapse;font-size:9.5pt}td,th{padding:3px 6px!important}tr{page-break-inside:avoid}' +
     '#wrap{position:relative;overflow:visible!important;box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important}';
   const doc = '<!DOCTYPE html><html lang="da"><head><meta charset="utf-8"><title>' + titel + '</title><style>' + css + '</style></head><body><div id="wrap">' + kilde.innerHTML + '</div></body></html>';
   const fr = document.createElement('iframe');
@@ -2309,8 +2309,12 @@ function rgUdskrivRegnskab() {
   document.body.appendChild(fr);
   fr.contentDocument.open(); fr.contentDocument.write(doc); fr.contentDocument.close();
   setTimeout(() => {
-    try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { rgMeld('Kunne ikke åbne udskrift: ' + e.message, 'fejl'); }
-    setTimeout(() => fr.remove(), 60000);
+    const gammelTitel = document.title;
+    const gendan = () => { document.title = gammelTitel; window.removeEventListener('afterprint', gendan); };
+    window.addEventListener('afterprint', gendan);
+    document.title = titel;   // Chrome bruger sidens titel som filnavn
+    try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { rgMeld('Kunne ikke åbne udskrift: ' + e.message, 'fejl'); gendan(); }
+    setTimeout(() => { gendan(); fr.remove(); }, 120000);
   }, 300);
 }
 
