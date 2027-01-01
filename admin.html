@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-8</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-10</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-8</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-10</div>
     </div>
   </div>
 
@@ -1897,11 +1897,17 @@ function toast(msg, type='ok') {
 
 // ── REGNSKAB ─────────────────────────────────────────────────────
 const RG_KATEGORIER = [
-  'Kontingent','Erhvervsabonnement','Tilskud, Hedensted Kommune','Vedligeholdelse og fonde','Arrangementer, indtægter','Andre indtægter',
-  'Generalforsamling','Arrangementer, udgifter','Forplejning','Kontorartikler','Hjemmeside','Annoncer og reklamer','Telefon/SMS',
-  'Gebyr Danske Bank','Gebyr MobilePay','Inkasso, MobilePay','Regnskabsprogram (Billy)','Bøde/erstatning, billedbrug','Vedligeholdelse','Borgerbudget','Regulering/øreafrunding',
+  'Kontingent','Erhvervsabonnement','Tilskud, Hedensted Kommune','Vedligeholdelse og fonde','Andre indtægter',
+  'Generalforsamling','Busmøde','Fællesspisning','Gaver','Borgerbudget','Vedligeholdelse','Forplejning, møder','Kontor og software',
+  'Hjemmeside','Annoncer og reklamer','Telefon/SMS','Gebyr Danske Bank','Gebyr betalingsservice','Gebyr MobilePay','Øreafrunding og reguleringer','Øvrige udgifter',
   'Kasse til bank (ikke resultat)','? Afklares'
 ];
+// gamle kategorinavne, der flyttes til de overordnede
+const RG_OMDOEB = {
+  'Regnskabsprogram (Billy)': 'Kontor og software', 'Kontorartikler': 'Kontor og software', 'Forplejning': 'Forplejning, møder', 'Inkasso, MobilePay': 'Gebyr MobilePay',
+  'Øreafrunding': 'Øreafrunding og reguleringer', 'Bøde/erstatning, billedbrug': 'Øvrige udgifter', 'Regulering/øreafrunding': 'Øreafrunding og reguleringer', 'Arrangementer, udgifter': 'Øvrige udgifter',
+  'Arrangementer, indtægter': 'Andre indtægter'
+};
 const RG_UDEN_RESULTAT = 'Kasse til bank (ikke resultat)';
 const RG_UAFKLARET = '? Afklares';
 let rgRows = [];
@@ -1917,14 +1923,14 @@ function rgGaet(tekst, beloeb) {
   if (/gigahost|onlinecity/.test(t)) return 'Hjemmeside';
   if (/facebk|facebook/.test(t)) return 'Annoncer og reklamer';
   if (/gatewayapi/.test(t)) return 'Telefon/SMS';
-  if (/smørrebrød/.test(t)) return 'Forplejning';
+  if (/smørrebrød/.test(t)) return 'Forplejning, møder';
   if (/gebyrer ifølge nota/.test(t)) return 'Gebyr Danske Bank';
   if (/vipps mobilepay/.test(t) && beloeb < 0) return 'Gebyr MobilePay';
   if (/hedensted kommune/.test(t)) return beloeb > 10000 ? 'Vedligeholdelse og fonde' : 'Tilskud, Hedensted Kommune';
-  if (/shine denmark/.test(t)) return 'Regnskabsprogram (Billy)';
-  if (/runway/.test(t)) return 'Regulering/øreafrunding';
-  if (/collectia/.test(t)) return 'Inkasso, MobilePay';
-  if (/copyright agent/.test(t)) return 'Bøde/erstatning, billedbrug';
+  if (/shine denmark/.test(t)) return 'Kontor og software';
+  if (/runway/.test(t)) return 'Øreafrunding og reguleringer';
+  if (/collectia/.test(t)) return 'Gebyr MobilePay';
+  if (/copyright agent/.test(t)) return 'Øvrige udgifter';
   if (/martensen/.test(t)) return 'Vedligeholdelse';
   if (/hørning installation|skilte glud park|dan egtved|ejdal|klip & fræs|henriks skovservice|alge-?bek/.test(t)) return 'Vedligeholdelse og fonde';
   if (/gger.?andelen/.test(t)) return 'Andre indtægter';
@@ -2002,6 +2008,15 @@ async function loadRegnskab(stille) {
   const r = await apiJsonp('getRegnskab', {});
   if (!r || !r.success) { if (!stille) toast('Kunne ikke hente regnskab: ' + ((r && r.message) || 'ukendt fejl'), 'error'); return; }
   rgRows = r.rows || [];
+  const gamle = rgRows.filter(x => RG_OMDOEB[x.kategori]);
+  if (gamle.length && !window.rgOmdoeb) {
+    window.rgOmdoeb = true;
+    gamle.forEach(x => { x.kategori = RG_OMDOEB[x.kategori]; });
+    (async () => {
+      const ups = gamle.map(x => ({ id: x.id, kategori: x.kategori }));
+      for (let i = 0; i < ups.length; i += 12) await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 12) });
+    })();
+  }
   if (!window.rgAutoNr && rgRows.some(x => !x.bilagsnr)) { window.rgAutoNr = true; rgTildelBilag(true); }
   const aar = Array.from(new Set(rgRows.map(x => Number(x.aar)).concat([new Date().getFullYear()]))).sort((a, b) => b - a);
   if (!window.rgAarValgt) {
@@ -2125,7 +2140,7 @@ async function rgTildelBilag(stille) {
 // kræver linjen en kvittering? (bankens gebyrer, kontingent og interne posteringer dækkes af kontoudtog/medlemsregister)
 function rgKraeverKvit(x) {
   const k = x.kategori || '';
-  if (/^Gebyr/.test(k) || k === 'Kontingent' || k === 'Erhvervsabonnement' || k === RG_UDEN_RESULTAT || k === 'Regulering/øreafrunding' || k === 'Øreafrunding') return false;
+  if (/^Gebyr/.test(k) || k === 'Kontingent' || k === 'Erhvervsabonnement' || k === RG_UDEN_RESULTAT || k === 'Øreafrunding og reguleringer') return false;
   return true;
 }
 function rgMangKvit(x) { return rgKraeverKvit(x) && !x.bilagUrl; }
