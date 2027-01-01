@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-3</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-4</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-3</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-4</div>
     </div>
   </div>
 
@@ -572,14 +572,15 @@ indhold@gludby.dk</textarea>
       <div class="card" style="padding:0">
         <div style="padding:1.1rem 1.25rem 0.4rem" class="filter-bar">
           <button class="filter-btn active" onclick="rgFilter('alle',this)">Alle</button>
+          <button class="filter-btn" onclick="rgFilter('alt',this)">Mangler noget</button>
           <button class="filter-btn" onclick="rgFilter('kat',this)">Mangler kategori</button>
           <button class="filter-btn" onclick="rgFilter('bilag',this)">Mangler bilagsnr.</button>
           <button class="filter-btn" onclick="rgFilter('kvit',this)">Mangler kvittering</button>
           <input type="text" id="rg-soeg" placeholder="Søg i tekst…" oninput="rgRender()" style="margin-left:auto">
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Dato</th><th>Tekst</th><th style="text-align:right">Beløb</th><th style="text-align:right">Saldo</th><th>Kategori</th><th>Bilagsnr.</th><th>Bilag</th><th>Note</th></tr></thead>
-          <tbody id="rg-tbody"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Indlæser…</td></tr></tbody>
+          <thead><tr><th>Status</th><th>Dato</th><th>Tekst</th><th style="text-align:right">Beløb</th><th style="text-align:right">Saldo</th><th>Kategori</th><th>Bilagsnr.</th><th>Kvittering</th><th>Note</th></tr></thead>
+          <tbody id="rg-tbody"><tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem">Indlæser…</td></tr></tbody>
         </table></div>
       </div>
     </div>
@@ -2002,12 +2003,17 @@ async function loadRegnskab(stille) {
   rgRows = r.rows || [];
   if (!window.rgAutoNr && rgRows.some(x => !x.bilagsnr)) { window.rgAutoNr = true; rgTildelBilag(true); }
   const aar = Array.from(new Set(rgRows.map(x => Number(x.aar)).concat([new Date().getFullYear()]))).sort((a, b) => b - a);
+  if (!window.rgAarValgt) {
+    window.rgAarValgt = true;
+    const medData = rgRows.map(x => Number(x.aar));
+    rgAar = medData.length ? Math.min.apply(null, medData) : new Date().getFullYear();
+  }
   if (aar.indexOf(rgAar) === -1) rgAar = aar[0];
   const sel = document.getElementById('rg-aar');
   sel.innerHTML = aar.map(a => `<option value="${a}"${a === rgAar ? ' selected' : ''}>${a}</option>`).join('');
   rgRender();
 }
-function rgVisAar(a) { rgAar = Number(a); rgRender(); }
+function rgVisAar(a) { window.rgAarValgt = true; rgAar = Number(a); rgRender(); }
 function rgFilter(f, el) {
   rgFilterVal = f;
   document.querySelectorAll('#page-regnskab .filter-btn').forEach(b => b.classList.remove('active'));
@@ -2058,22 +2064,30 @@ function rgRender() {
   if (rgFilterVal === 'kat') vis = vis.filter(rgMangler);
   if (rgFilterVal === 'bilag') vis = vis.filter(x => !x.bilagsnr);
   if (rgFilterVal === 'kvit') vis = vis.filter(rgMangKvit);
+  if (rgFilterVal === 'alt') vis = vis.filter(x => rgStatus(x).length);
   if (soeg) vis = vis.filter(x => String(x.tekst).toLowerCase().indexOf(soeg) !== -1);
   const tb = document.getElementById('rg-tbody');
-  if (!vis.length) { tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
+  if (!vis.length) { tb.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
   const optHTML = valgt => RG_KATEGORIER.map(k => `<option value="${escH(k)}"${k === valgt ? ' selected' : ''}>${escH(k)}</option>`).join('');
   tb.innerHTML = vis.map(x => {
     const b = Number(x.beloeb);
     const dato = x.dato.split('-').reverse().join('.');
     const kat = x.kategori || RG_UAFKLARET;
-    return `<tr${rgMangler(x) ? ' style="background:#FFF8E1"' : ''}>
+    const mgl = rgStatus(x);
+    const okRaekke = mgl.length === 0;
+    return `<tr style="background:${okRaekke ? '#F1FAF4' : '#FFF8E1'};box-shadow:inset 4px 0 0 ${okRaekke ? '#27AE60' : '#E6A817'}">
+      <td style="font-size:0.78rem;min-width:86px">${okRaekke ? '<strong style="color:#1E8449">✓ Afstemt</strong>' : '<span style="color:#B26A00">Mangler:<br>' + escH(mgl.join(', ')) + '</span>'}</td>
       <td style="white-space:nowrap;font-size:0.83rem">${dato}</td>
       <td style="font-size:0.83rem;max-width:280px;word-break:break-word">${escH(x.tekst)}</td>
       <td style="text-align:right;white-space:nowrap;color:${b < 0 ? 'var(--danger)' : '#1E8449'}">${rgFmt(b)}</td>
       <td style="text-align:right;white-space:nowrap;font-size:0.8rem;color:var(--muted)">${rgErBank(x) ? rgFmt(x.saldo) : 'uden bank'}</td>
       <td><select onchange="rgRet('${x.id}','kategori',this.value)" style="padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem;max-width:200px">${optHTML(kat)}</select></td>
       <td><input type="text" value="${escH(x.bilagsnr)}" onchange="rgRet('${x.id}','bilagsnr',this.value.trim())" style="width:92px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
-      <td style="white-space:nowrap;font-size:0.8rem">${x.bilagUrl ? `<a href="${escH(x.bilagUrl)}" target="_blank" rel="noopener">Åbn</a> · ` : ''}<a href="#" onclick="rgBilagKnap('${x.id}');return false">${x.bilagUrl ? 'Skift' : 'Upload'}</a></td>
+      <td style="white-space:nowrap;font-size:0.8rem">${x.bilagUrl
+        ? `<a href="${escH(x.bilagUrl)}" target="_blank" rel="noopener" style="color:#1E8449;font-weight:700">✓ Kvittering</a><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">skift</a>`
+        : rgKraeverKvit(x)
+          ? `<a href="#" onclick="rgBilagKnap('${x.id}');return false" style="color:#C0392B;font-weight:700">✗ Mangler – upload</a>`
+          : `<span style="color:var(--muted)">Ikke krævet</span><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">upload alligevel</a>`}</td>
       <td><input type="text" value="${escH(x.noter)}" onchange="rgRet('${x.id}','noter',this.value)" style="width:170px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
     </tr>`;
   }).join('');
@@ -2114,6 +2128,13 @@ function rgKraeverKvit(x) {
   return true;
 }
 function rgMangKvit(x) { return rgKraeverKvit(x) && !x.bilagUrl; }
+function rgStatus(x) {
+  const m = [];
+  if (rgMangler(x)) m.push('kategori');
+  if (!x.bilagsnr) m.push('bilagsnr.');
+  if (rgMangKvit(x)) m.push('kvittering');
+  return m;
+}
 
 async function rgKoerRegler() {
   const alle = rgAarRows();
