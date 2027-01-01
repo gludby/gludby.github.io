@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-19</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-20</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-19</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-20</div>
     </div>
   </div>
 
@@ -2421,6 +2421,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
   const rod = rgb(0.75, 0.22, 0.17), bla = rgb(0.16, 0.39, 0.55), sort0 = rgb(0.11, 0.17, 0.21), graa = rgb(0.4, 0.45, 0.5);
   const links = [];
   manuelle = manuelle || {};
+  const rowPos = {};
   if (kont && kont.aar !== aar) kont = null;
   const kontNr = {};
   if (kont) { kont.grupper.forEach(g => { if (g.bank) kontNr[g.bank.bilagsnr] = 1; }); kont.uden.forEach(u => { if (manuelle[u.id]) kontNr[u.bilagsnr] = 1; }); }
@@ -2466,7 +2467,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
   const kolX = { boks: M, nr: M + 16, dato: M + 58, txt: M + 108, kat: M + 318, bel: W - M };
   let listeStart = null, antalListeSider = 0;
   const listeSide = (titel) => { nySide('Posteringsliste ' + aar); if (!listeStart) listeStart = page; antalListeSider++;
-    if (titel) { tekst(titel, M, y, 11, { bold: true }); tekst('Rødt bilagsnr. = kvittering mangler', W - M, y, 7, { right: true, color: rod }); y -= 16; }
+    if (titel) { tekst(titel, M, y, 11, { bold: true }); y -= 12; tekst('Klik på bilagsnr. for at se bilaget - klik på det gule skilt for at vende tilbage til linjen. Rødt bilagsnr. = kvittering mangler.', M, y, 6.5, { color: graa }); y -= 12; }
     tekst('OK', kolX.boks - 1, y, 7, { color: graa }); tekst('Bilag', kolX.nr, y, 7, { color: graa }); tekst('Dato', kolX.dato, y, 7, { color: graa });
     tekst('Tekst', kolX.txt, y, 7, { color: graa }); tekst('Kategori', kolX.kat, y, 7, { color: graa }); tekst('Beløb', kolX.bel, y, 7, { right: true, color: graa });
     y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
@@ -2476,7 +2477,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
     rows.forEach(x => {
       if (y < M + 20) listeSide(titel + ' (fortsat)');
       const b = Number(x.beloeb); sumS += b;
-      afkryds(y);
+      afkryds(y); rowPos[x.bilagsnr] = { page, y };
       const kontingent = (x.kategori === 'Kontingent' || x.kategori === 'Erhvervsabonnement') && (!kont || !!kontNr[x.bilagsnr]);
       const har = !!x.bilagUrl;
       const mangKvit = rgKraeverKvit(x) && !har;
@@ -2499,18 +2500,24 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
   const sumPrKat = {}; alle.forEach(x => { const k = x.kategori || RG_UAFKLARET; (sumPrKat[k] = sumPrKat[k] || { n: 0, s: 0 }); sumPrKat[k].n++; sumPrKat[k].s += Number(x.beloeb); });
   Object.keys(sumPrKat).sort((a, b) => RG_KATEGORIER.indexOf(a) - RG_KATEGORIER.indexOf(b)).forEach(k => {
     if (y < M + 40) listeSide('Afstemning (fortsat)');
-    afkryds(y); tekst(k, kolX.nr, y, 8.5); tekst(sumPrKat[k].n + ' posteringer', kolX.kat, y, 8, { color: graa }); tekst(rgFmt(sumPrKat[k].s), kolX.bel, y, 8.5, { right: true }); y -= 14;
+    afkryds(y); tekst(k, kolX.nr, y, 8.5); if (k === RG_PARK) tekst('= Parkprojektet, netto', kolX.nr + 150, y, 7, { color: graa }); if (k === RG_UDEN_RESULTAT) tekst('ikke i resultatet', kolX.nr + 150, y, 7, { color: graa }); tekst(sumPrKat[k].n + ' posteringer', kolX.kat, y, 8, { color: graa }); tekst(rgFmt(sumPrKat[k].s), kolX.bel, y, 8.5, { right: true }); y -= 14;
   });
   const t = rgTal(aar);
+  if (t.parkTilskud || t.parkUdgift) { tekst('Parkprojektet: tilskud ' + rgFmt(t.parkTilskud) + ' minus udgifter ' + rgFmt(Math.abs(t.parkUdgift)) + ' = ' + rgFmt(t.parkTilskud + t.parkUdgift) + ' (vises som netto på én linje ovenfor, og som to linjer i regnskabet).', kolX.nr, y + 2, 7, { color: graa }); y -= 10; }
   y -= 6; linje(y + 9); tekst('Årets resultat (uden kasseflytning)', kolX.nr, y - 3, 9, { bold: true }); tekst(rgFmt(t.res), kolX.bel, y - 3, 9, { right: true, bold: true }); y -= 24;
-  if (y < M + 150) listeSide('');
+  if (y < M + 215) listeSide('');
   tekst('Bankbeholdning ultimo', M, y, 9, { bold: true }); tekst(rgFmt(t.bankUlt), W - M, y, 9, { right: true }); y -= 14;
   tekst('Kassebeholdning primo ' + rgFmt(t.kassePrimo || 0) + ', ultimo', M, y, 9, { bold: true }); tekst(rgFmt(t.kasseUlt), W - M, y, 9, { right: true }); y -= 13;
   tekst('Kassen (kontanter) er sat ind på bankkontoen i løbet af året og indgår derfor ikke i resultatet.', M, y, 7.5, { color: graa }); y -= 40;
-  linje(y, M, M + 200); linje(y, W - M - 200, W - M);
-  tekst('Gennemgået og godkendt', M, y - 11, 8, { color: graa }); tekst('Revisor', W - M - 200, y - 11, 8, { color: graa });
-  tekst('Dato / underskrift', M, y - 21, 7, { color: graa }); tekst('Dato / underskrift', W - M - 200, y - 21, 7, { color: graa });
-
+  y -= 0;
+  tekst('Gennemgået og godkendt af revisorerne', M, y, 9, { bold: true }); y -= 6;
+  [0, 1].forEach(i => {
+    const x0 = i === 0 ? M : W / 2 + 10, w = W / 2 - M - 10;
+    const tf = (navn, yy) => { const f = form.createTextField(navn); f.addToPage(page, { x: x0, y: yy, width: w, height: 14, borderWidth: 0, font }); f.setFontSize(9); };
+    tf('revisor' + (i + 1) + '_navn', y - 28); linje(y - 30, x0, x0 + w); tekst('Revisor ' + (i + 1) + ' - navn', x0, y - 39, 7, { color: graa });
+    tf('revisor' + (i + 1) + '_dato', y - 64); linje(y - 66, x0, x0 + w); tekst('Dato', x0, y - 75, 7, { color: graa });
+    linje(y - 106, x0, x0 + w); tekst('Underskrift', x0, y - 115, 7, { color: graa });
+  });
   // 3. Bilag
   const bilagSider = {}; const mangler = [];
   const medBilag = sortNr.filter(x => x.bilagUrl);
@@ -2538,7 +2545,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
       mangler.push(x.bilagsnr);
     }
     const sk = gulSkilt(foerste, x.bilagsnr);
-    links.push({ page: foerste, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' });
+    links.push({ page: foerste, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'R:' + x.bilagsnr });
     bilagSider[x.bilagsnr] = foerste;
   }
 
@@ -2548,7 +2555,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
     const tilGodeRows = [];
     const bilagSide = (titel, nr, under, rows, sumTekst, status) => {
       nySide(titel); const foerste = page;
-      if (nr) { const sk = gulSkilt(page, nr); links.push({ page, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' }); bilagSider[nr] = page; }
+      if (nr) { const sk = gulSkilt(page, nr); links.push({ page, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'R:' + nr }); bilagSider[nr] = page; }
       y -= 26; tekst(under, M, y, 12, { bold: true }); y -= 16;
       if (rows && rows.length) {
         const kap = () => { tekst('Betalt', M, y, 7, { color: graa }); tekst('Navn', M + 70, y, 7, { color: graa }); tekst('Type', M + 370, y, 7, { color: graa }); tekst('Beløb', W - M, y, 7, { right: true, color: graa }); y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
@@ -2607,9 +2614,11 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
   const ctx = doc.context;
   const mal = { LISTE: listeStart, KONT: kontSide };
   links.forEach(l => {
-    const mp = l.mal === 'LISTE' || l.mal === 'KONT' ? mal[l.mal] : bilagSider[l.mal];
+    let mp, topY = null;
+    if (l.mal.indexOf('R:') === 0) { const rp = rowPos[l.mal.slice(2)]; if (rp) { mp = rp.page; topY = rp.y + 50; } else mp = mal.LISTE; }
+    else mp = l.mal === 'LISTE' || l.mal === 'KONT' ? mal[l.mal] : bilagSider[l.mal];
     if (!mp) return;
-    const ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: l.rect, Border: [0, 0, 0], Dest: [mp.ref, 'XYZ', null, null, null] }));
+    const ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: l.rect, Border: [0, 0, 0], Dest: [mp.ref, 'XYZ', null, topY, null] }));
     const ex = l.page.node.Annots();
     if (ex) ex.push(ref); else l.page.node.set(PDFName.of('Annots'), ctx.obj([ref]));
   });
