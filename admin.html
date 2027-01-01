@@ -291,7 +291,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-22</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-23</div>
   </div>
 </div>
 
@@ -322,7 +322,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-22</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-23</div>
     </div>
   </div>
 
@@ -425,6 +425,7 @@ td:nth-child(3){white-space:nowrap}
         <button class="filter-btn" onclick="setFilter('aktiv',this)">Aktive</button>
         <button class="filter-btn" onclick="setFilter('inaktiv',this)">Inaktive</button>
         <button class="filter-btn" onclick="setFilter('frameldt',this)">Frameldte</button>
+        <button class="filter-btn" onclick="setFilter('arkiv',this)">📦 Arkiv</button>
         <button class="btn btn-primary" onclick="openModal('ny-medlem')" style="margin-left:auto">➕ Tilføj</button>
       </div>
 
@@ -882,7 +883,7 @@ async function loadAll() {
   return new Promise(async (resolve) => {
   try {
     // Hent Medlemmer sheet via Google Sheets API
-    const data = await sheetsGet('Medlemmer!A:R');
+    const data = await sheetsGet('Medlemmer!A:U');
     if (!data.values || data.values.length < 2) {
       allMembers = [];
       renderOverblik();
@@ -1095,6 +1096,7 @@ function medlemRaekkeHTML(m, p, visDato) {
           </div>
         </div>
         <button class="btn btn-sm btn-secondary" onclick='redigerMedlem(${JSON.stringify(m)})'>✏️</button>
+        ${m.arkiveret ? `<button class="btn btn-sm btn-secondary" title="Arkiveret ${m.arkiveret} - klik for at gendanne" onclick="arkiverMedlem('${m.id}', false)">↩️ Gendan</button>` : (['frameldt','udgaaet','fraflyttet'].includes(m.status) ? `<button class="btn btn-sm btn-secondary" title="Arkivér (skjul fra listen, gem som dokumentation)" onclick="arkiverMedlem('${m.id}', true)">📦</button>` : '')}
         ${m.status === 'frameldt' ? `<button class="btn btn-sm btn-secondary" title="Slet medlem permanent" onclick="sletMedlem('${m.id}')">🗑️</button>` : ''}
       </div></td>
     </tr>`;
@@ -1108,7 +1110,8 @@ function renderMembers(filter=currentFilter) {
     data = data.filter(m =>
       `${m.fornavn} ${m.efternavn} ${m.navn2Fornavn||''} ${m.navn2Efternavn||''} ${m.adresse} ${m.tlf} ${m.mail||''} ${m.virksomhed||''}`.toLowerCase().includes(search));
   }
-  if (filter !== 'alle') data = data.filter(m => m.status === filter);
+  if (filter === 'arkiv') data = data.filter(m => m.arkiveret);
+  else { data = data.filter(m => !m.arkiveret); if (filter !== 'alle') data = data.filter(m => m.status === filter); }
 
   // Sortering
   data.sort((a, b) => {
@@ -1132,6 +1135,14 @@ function renderMembers(filter=currentFilter) {
   tbody.innerHTML = data.map(m => medlemRaekkeHTML(m, '')).join('');
 }
 
+async function arkiverMedlem(id, arkiv) {
+  try {
+    const r = await apiJsonp('arkiverMedlem', { id, arkiv });
+    if (!r || !r.success) return toast('Kunne ikke arkivere: ' + ((r && r.message) || 'intet svar (er Code.gs opdateret?)'), 'error');
+    toast(arkiv ? 'Medlemmet er arkiveret (ses under Arkiv).' : 'Medlemmet er gendannet.', 'ok');
+    await loadAll();
+  } catch (e) { toast('Fejl: ' + e.message, 'error'); }
+}
 function setFilter(f, el) {
   currentFilter = f;
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
