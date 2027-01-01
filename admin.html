@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-5</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-6</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-5</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-6</div>
     </div>
   </div>
 
@@ -557,7 +557,7 @@ indhold@gludby.dk</textarea>
       </div>
 
       <div class="card" id="rg-trin"></div>
-      <div id="rg-meld" style="display:none;margin:0 0 1rem;padding:0.8rem 1rem;border-radius:10px;font-size:0.88rem"></div>
+      <div id="rg-meld" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(860px,92vw);z-index:9999;padding:0.85rem 2.6rem 0.85rem 1rem;border-radius:12px;font-size:0.9rem;box-shadow:0 6px 24px rgba(0,0,0,0.18)"><span id="rg-meld-tekst"></span><button onclick="document.getElementById('rg-meld').style.display='none'" style="position:absolute;top:8px;right:12px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;color:inherit" aria-label="Luk">×</button></div>
 
       <div class="stats-grid" id="rg-stats"></div>
 
@@ -2213,7 +2213,10 @@ function rgMeld(tekst, type) {
   if (!el) return;
   const farve = { ok: ['#EAF7EF', '#1E8449'], fejl: ['#FDECEA', '#C0392B'], info: ['#EAF2FA', '#28648C'] }[type] || ['#EAF2FA', '#28648C'];
   el.style.display = 'block'; el.style.background = farve[0]; el.style.color = farve[1];
-  el.textContent = tekst;
+  el.style.border = '1px solid ' + farve[1];
+  document.getElementById('rg-meld-tekst').textContent = tekst;
+  clearTimeout(window.rgMeldTimer);
+  if (type !== 'fejl') window.rgMeldTimer = setTimeout(() => { el.style.display = 'none'; }, type === 'ok' ? 8000 : 60000);
 }
 let rgBilagId = null;
 function rgBilagKnap(id) { rgBilagId = id; document.getElementById('rg-bilagfil').click(); }
