@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-7</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-8</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-7</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-8</div>
     </div>
   </div>
 
@@ -2271,6 +2271,13 @@ async function rgBilagValgt(ev) {
       fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: legeme }).catch(() => {});
     }
     if (svar && !svar.success) throw new Error('Serveren svarede: ' + (svar.message || 'ukendt fejl'));
+    if (svar && svar.success && svar.url) {
+      x.bilagUrl = svar.url;
+      rgRender();
+      rgMeld('Kvittering gemt i Google Drive som ' + x.bilagsnr, 'ok');
+      loadRegnskab(true);
+      return;
+    }
     const gammel = x.bilagUrl || '';
     for (let i = 0; i < 8; i++) {
       await loadRegnskab(true);
