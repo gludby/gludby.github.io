@@ -270,6 +270,12 @@ textarea,input[type=text],select{font-family:inherit}
 .mangler{white-space:nowrap}
 td:nth-child(3){white-space:nowrap}
 @media(max-width:900px){.sidebar{position:static;width:100%;height:auto;flex-direction:column}.main{margin-left:0;padding:1.25rem}}
+@media print {
+  body * { visibility: hidden !important; }
+  #rg-regnskab, #rg-regnskab * { visibility: visible !important; }
+  #rg-regnskab { position: absolute; left: 0; top: 0; width: 100%; box-shadow: none !important; border: 0 !important; }
+  .no-print { display: none !important; }
+}
 </style>
 </head>
 <body>
@@ -283,7 +289,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-10</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-11</div>
   </div>
 </div>
 
@@ -314,7 +320,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-10</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-11</div>
     </div>
   </div>
 
@@ -560,6 +566,8 @@ indhold@gludby.dk</textarea>
       <div id="rg-meld" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(860px,92vw);z-index:9999;padding:0.85rem 2.6rem 0.85rem 1rem;border-radius:12px;font-size:0.9rem;box-shadow:0 6px 24px rgba(0,0,0,0.18)"><span id="rg-meld-spin" style="display:none;vertical-align:-4px;margin-right:0.6rem"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="3"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg></span><span id="rg-meld-tekst"></span><button onclick="document.getElementById('rg-meld').style.display='none'" style="position:absolute;top:8px;right:12px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;color:inherit" aria-label="Luk">×</button></div>
 
       <div class="stats-grid" id="rg-stats"></div>
+
+      <div class="card" id="rg-regnskab"></div>
 
       <div class="card">
         <div class="card-title">Oversigt pr. kategori</div>
@@ -2043,6 +2051,14 @@ function rgMangler(x) { return !x.kategori || x.kategori === RG_UAFKLARET; }
 function rgRender() {
   const alle = rgAarRows();
   document.getElementById('rg-trin').innerHTML = rgTrinHTML(alle);
+  (function () {
+    const mk = alle.filter(rgMangler).length, mn = alle.filter(x => !x.bilagsnr).length, mkv = alle.filter(rgMangKvit).length;
+    const dele = [];
+    if (mk) dele.push(mk + ' posteringer mangler kategori');
+    if (mn) dele.push(mn + ' mangler bilagsnummer');
+    if (mkv) dele.push(mkv + ' mangler kvittering');
+    document.getElementById('rg-regnskab').innerHTML = rgRegnskabHTML(rgAar, dele.length ? dele.join(', ') + '.' : '');
+  })();
   // statistik
   const mKat = alle.filter(rgMangler).length;
   const mBilag = alle.filter(x => !x.bilagsnr).length;
@@ -2169,6 +2185,112 @@ async function rgKoerRegler() {
   rgMeld(ups.length + ' linjer opdateret', 'ok');
 }
 
+
+// ── ÅRSREGNSKAB (kladde) ─────────────────────────────────────────
+const RG_2025 = {
+  kat: { 'Kontingent': 7455.28, 'Erhvervsabonnement': 1500, 'Tilskud, Hedensted Kommune': 3916.61, 'Vedligeholdelse og fonde': 99256,
+         'Forplejning, møder': -1.88, 'Kontor og software': -1785, 'Hjemmeside': -1575.5, 'Annoncer og reklamer': -178.01, 'Gebyr Danske Bank': -1068 },
+  bankUlt: 139083.90, kasseUlt: 3981, ekPrimo: 35545.40, ekUlt: 143064.90, res: 107519.50
+};
+const RG_PARK = 'Vedligeholdelse og fonde';
+const RG_INDT = ['Kontingent', 'Erhvervsabonnement', 'Tilskud, Hedensted Kommune', 'Andre indtægter'];
+
+function rgRowsFor(aar) {
+  return rgRows.filter(x => Number(x.aar) === aar).map((x, i) => ({ x, i }))
+    .sort((a, b) => (a.x.dato < b.x.dato ? -1 : a.x.dato > b.x.dato ? 1 : a.i - b.i)).map(o => o.x);
+}
+
+function rgTal(aar) {
+  const rows = rgRowsFor(aar);
+  if (!rows.length) {
+    if (aar === 2025) return { kat: RG_2025.kat, parkTilskud: null, parkUdgift: null, bankUlt: RG_2025.bankUlt, kasseUlt: RG_2025.kasseUlt, ekPrimo: RG_2025.ekPrimo, ekUlt: RG_2025.ekUlt, res: RG_2025.res, fast: true };
+    return null;
+  }
+  const prev = rgTal(aar - 1);
+  const kat = {}; let parkT = 0, parkU = 0, kasseFlyt = 0;
+  rows.forEach(x => {
+    const b = Number(x.beloeb), k = x.kategori || RG_UAFKLARET;
+    if (k === RG_UDEN_RESULTAT) { kasseFlyt += b; return; }
+    kat[k] = (kat[k] || 0) + b;
+    if (k === RG_PARK) { if (b > 0) parkT += b; else parkU += b; }
+  });
+  const bank = rows.filter(rgErBank);
+  const bankUlt = bank.length ? Number(bank[bank.length - 1].saldo) : 0;
+  const bankPrimo = bank.length ? Number(bank[0].saldo) - Number(bank[0].beloeb) : 0;
+  const kassePrimo = prev ? prev.kasseUlt : 0;
+  const kasseUlt = Math.round((kassePrimo - kasseFlyt) * 100) / 100;
+  const res = Math.round(Object.keys(kat).reduce((s, k) => s + kat[k], 0) * 100) / 100;
+  const ekPrimo = prev ? prev.ekUlt : bankPrimo + kassePrimo;
+  return { kat, parkTilskud: parkT, parkUdgift: parkU, bankUlt, bankPrimo, kassePrimo, kasseUlt, ekPrimo, ekUlt: Math.round((ekPrimo + res) * 100) / 100, res, fast: false };
+}
+
+function rgRegnskabHTML(aar, udestaaende) {
+  const t = rgTal(aar);
+  if (!t) return '<div class="card-title">Regnskab</div><div style="color:var(--muted)">Ingen posteringer endnu.</div>';
+  const p = rgTal(aar - 1);
+  const v = (o, k) => (o && o.kat[k]) || 0;
+  const f = n => (n === 0 || n == null || isNaN(n)) ? '<span style="color:#9aa7b3">–</span>' : rgFmt(n);
+  const sum = (o, keys) => o ? keys.reduce((s, k) => s + v(o, k), 0) : null;
+  const tr = (label, a, b, stil) => `<tr${stil ? ' style="' + stil + '"' : ''}><td style="padding:0.35rem 0.5rem">${label}</td><td style="text-align:right;padding:0.35rem 0.5rem">${a}</td><td style="text-align:right;padding:0.35rem 0.5rem;color:#5d6b78">${b}</td></tr>`;
+  const sek = txt => `<tr><td colspan="3" style="padding:0.9rem 0.5rem 0.25rem;font-weight:700;color:#28648C">${txt}</td></tr>`;
+  const sumRk = (label, a, b) => tr('<strong>' + label + '</strong>', '<strong>' + f(a) + '</strong>', '<strong>' + f(b) + '</strong>', 'border-top:1px solid #1d2b36');
+  const udgKat = RG_KATEGORIER.filter(k => RG_INDT.indexOf(k) === -1 && [RG_PARK, RG_UDEN_RESULTAT, RG_UAFKLARET].indexOf(k) === -1);
+  const indt = RG_INDT.map(k => [k, v(t, k), v(p, k)]).filter(r => r[1] || r[2]);
+  const udg = udgKat.map(k => [k, v(t, k), v(p, k)]).filter(r => r[1] || r[2]);
+  const indtSum = sum(t, RG_INDT), udgSum = sum(t, udgKat);
+  const pIndt = p ? sum(p, RG_INDT) : null, pUdg = p ? sum(p, udgKat) : null;
+  const drift = indtSum + udgSum, pDrift = p ? pIndt + pUdg : null;
+  const parkNetto = v(t, RG_PARK), pParkNetto = p ? v(p, RG_PARK) : null;
+  const uafkl = v(t, RG_UAFKLARET);
+  const aarets = t.res, pAarets = p ? p.res : null;
+  const aktiverI = t.bankUlt + t.kasseUlt;
+  const diffBal = Math.round((aktiverI - t.ekUlt) * 100) / 100;
+  const parkHer = parkNetto !== 0 || (p && pParkNetto);
+  const forrige = p ? aar - 1 : '';
+  let html = `<div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;justify-content:space-between" class="no-print">
+      <div class="card-title" style="margin:0">Regnskab ${aar} <span style="font-size:0.75rem;font-weight:700;background:${udestaaende ? '#FFF3CD;color:#8a6100' : '#EAF7EF;color:#1E8449'};padding:0.2rem 0.55rem;border-radius:99px;margin-left:0.4rem">${udestaaende ? 'KLADDE' : 'KLAR TIL GENNEMSYN'}</span></div>
+      <button class="btn btn-secondary" onclick="window.print()">Udskriv / gem som PDF</button>
+    </div>
+    ${udestaaende ? `<div class="no-print" style="font-size:0.83rem;color:#8a6100;margin:0.5rem 0">${escH(udestaaende)} Tallene kan ændre sig.</div>` : ''}
+    <div style="text-align:center;margin:0.4rem 0 0.2rem"><div style="font-size:0.75rem;letter-spacing:0.06em;color:#28648C;font-weight:700">GLUD OG OMEGNS BORGERFORENING</div><div style="font-size:1.5rem;font-weight:800">Regnskab ${aar}${udestaaende ? ' <span style="color:#C0392B;font-size:0.9rem">(kladde)</span>' : ''}</div></div>
+    <table style="width:100%;border-collapse:collapse;font-size:0.9rem;margin-top:0.5rem">
+      <thead><tr><th></th><th style="text-align:right;padding:0.35rem 0.5rem">${aar}</th><th style="text-align:right;padding:0.35rem 0.5rem;color:#5d6b78">${forrige}</th></tr></thead><tbody>`;
+  html += sek('Foreningens drift');
+  html += tr('<em>Indtægter</em>', '', '');
+  indt.forEach(r => { html += tr('&nbsp;&nbsp;' + escH(r[0]), f(r[1]), f(r[2])); });
+  html += sumRk('Indtægter i alt', indtSum, pIndt);
+  html += tr('<em>Udgifter</em>', '', '');
+  udg.forEach(r => { html += tr('&nbsp;&nbsp;' + escH(r[0]), f(r[1]), f(r[2])); });
+  html += sumRk('Udgifter i alt', udgSum, pUdg);
+  if (uafkl) html += tr('<span style="color:#C0392B">Uafklarede posteringer</span>', f(uafkl), f(0), 'background:#FDECEA');
+  html += sumRk('Resultat af foreningens drift', drift + uafkl, pDrift);
+  if (parkHer) {
+    html += sek('Parkprojektet (afsluttet 2026, indgår ikke i 2027)');
+    if (!t.fast && (t.parkTilskud || t.parkUdgift)) {
+      html += tr('&nbsp;&nbsp;Tilskud og fonde modtaget', f(t.parkTilskud), f(0));
+      html += tr('&nbsp;&nbsp;Udgifter (elektriker, entreprenør m.m.)', f(t.parkUdgift), f(0));
+    }
+    html += sumRk('Parkprojektet, netto', parkNetto, pParkNetto);
+  }
+  html += tr('<strong style="font-size:1rem">Årets resultat</strong>', '<strong style="font-size:1rem">' + f(aarets) + '</strong>', '<strong style="font-size:1rem">' + f(pAarets) + '</strong>', 'border-top:2px solid #1d2b36;border-bottom:2px solid #1d2b36');
+  html += sek('Aktiver');
+  html += tr('&nbsp;&nbsp;Danske Bank', f(t.bankUlt), f(p && p.bankUlt));
+  html += tr('&nbsp;&nbsp;Kasse', f(t.kasseUlt), f(p && p.kasseUlt));
+  html += sumRk('Aktiver i alt', aktiverI, p ? p.bankUlt + p.kasseUlt : null);
+  html += sek('Passiver');
+  html += tr('&nbsp;&nbsp;Egenkapital primo', f(t.ekPrimo), f(p && (p.ekPrimo != null ? p.ekPrimo : null)));
+  html += tr('&nbsp;&nbsp;Overført resultat', f(aarets), f(pAarets));
+  html += sumRk('Passiver i alt', t.ekUlt, p ? p.ekUlt : null);
+  html += '</tbody></table>';
+  if (parkHer && !t.fast) {
+    const samlet = Math.round((parkNetto + (pParkNetto || 0)) * 100) / 100;
+    html += `<div style="font-size:0.83rem;margin-top:0.9rem;background:#F4F8FC;border-radius:8px;padding:0.7rem 0.9rem"><strong>Note om parkprojektet:</strong> Projektet har strakt sig over flere år. Tilskuddet blev delvist modtaget i ${forrige || aar - 1} (netto ${rgFmt(pParkNetto || 0)} kr.), mens en stor del af udgifterne blev betalt i ${aar} (netto ${rgFmt(parkNetto)} kr.). Samlet netto for projektet er ${rgFmt(samlet)} kr. Foreningens drift alene gav et resultat på ${rgFmt(drift + uafkl)} kr.</div>`;
+  }
+  html += `<div style="font-size:0.78rem;margin-top:0.7rem;color:${diffBal === 0 ? '#1E8449' : '#C0392B'}">${diffBal === 0 ? '✓ Regnskabet balancerer: aktiver er lig med passiver.' : 'Regnskabet balancerer ikke: forskel ' + rgFmt(diffBal) + ' kr. mellem aktiver og passiver.'}</div>`;
+  html += `<div class="no-print" style="font-size:0.78rem;color:var(--muted);margin-top:0.3rem">Tallene for ${forrige || 'sidste år'} er hentet fra det godkendte regnskab. Kategorien "Kontor og software" hed "Kontorartikler" i ${forrige || 'sidste år'}.</div>`;
+  return html;
+}
+
 function rgTrinHTML(alle) {
   const bank = alle.filter(rgErBank);
   let stemmer = false, diffTxt = '';
@@ -2186,7 +2308,7 @@ function rgTrinHTML(alle) {
     { t: 'Kategorier', ok: alle.length > 0 && mKat === 0, s: mKat ? mKat + ' mangler' : 'Alle kategoriseret' },
     { t: 'Bilagsnumre', ok: alle.length > 0 && mNr === 0, s: mNr ? mNr + ' mangler' : 'Alle har nr.' },
     { t: 'Kvitteringer', ok: alle.length > 0 && mKvit === 0, s: mKvit ? mKvit + ' mangler' : 'Alle uploadet' },
-    { t: 'Regnskab', ok: false, s: 'Kommer', grå: true },
+    { t: 'Regnskab', ok: alle.length > 0 && !mKat && !mNr && !mKvit, s: (!mKat && !mNr && !mKvit && alle.length) ? 'Klar til gennemsyn' : 'Kladde vises nedenfor' },
     { t: 'Revisor', ok: false, s: 'Kommer', grå: true }
   ];
   return '<div class="card-title">Fra kontoudtog til regnskab</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem">' +
