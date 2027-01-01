@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-12</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-13</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-12</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-13</div>
     </div>
   </div>
 
@@ -2254,7 +2254,7 @@ function rgRegnskabHTML(aar, udestaaende) {
   const forrige = p ? aar - 1 : '';
   let html = `<div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;justify-content:space-between" class="no-print">
       <div class="card-title" style="margin:0">Regnskab ${aar} <span style="font-size:0.75rem;font-weight:700;background:${udestaaende ? '#FFF3CD;color:#8a6100' : '#EAF7EF;color:#1E8449'};padding:0.2rem 0.55rem;border-radius:99px;margin-left:0.4rem">${udestaaende ? 'KLADDE' : 'KLAR TIL GENNEMSYN'}</span></div>
-      <div style="display:flex;gap:0.5rem"><button class="btn btn-primary" onclick="window.print()">Udskriv / gem som PDF</button><button class="btn btn-secondary" onclick="rgLukRegnskab()">Luk</button></div>
+      <div style="display:flex;gap:0.5rem"><button class="btn btn-primary" onclick="rgUdskrivRegnskab()">Udskriv / gem som PDF</button><button class="btn btn-secondary" onclick="rgLukRegnskab()">Luk</button></div>
     </div>
     ${udestaaende ? `<div style="background:#FDECEA;border:2px solid #C0392B;color:#922B21;border-radius:10px;padding:0.7rem 0.9rem;margin:0.6rem 0;font-size:0.88rem"><strong>KLADDE – regnskabet er ikke endeligt udfyldt.</strong><br>${escH(udestaaende)} Tallene kan ændre sig.</div><div style="position:absolute;left:0;right:0;top:38%;text-align:center;font-size:7rem;font-weight:900;color:rgba(192,57,43,0.09);transform:rotate(-24deg);pointer-events:none;letter-spacing:0.1em">KLADDE</div>` : ''}
     <div style="text-align:center;margin:0.4rem 0 0.2rem"><div style="font-size:0.75rem;letter-spacing:0.06em;color:#28648C;font-weight:700">GLUD OG OMEGNS BORGERFORENING</div><div style="font-size:1.5rem;font-weight:800">Regnskab ${aar}${udestaaende ? ' <span style="color:#C0392B;font-size:0.9rem">(kladde)</span>' : ''}</div></div>
@@ -2294,6 +2294,24 @@ function rgRegnskabHTML(aar, udestaaende) {
   html += `<div style="font-size:0.78rem;margin-top:0.7rem;color:${diffBal === 0 ? '#1E8449' : '#C0392B'}">${diffBal === 0 ? '✓ Regnskabet balancerer: aktiver er lig med passiver.' : 'Regnskabet balancerer ikke: forskel ' + rgFmt(diffBal) + ' kr. mellem aktiver og passiver.'}</div>`;
   html += `<div class="no-print" style="font-size:0.78rem;color:var(--muted);margin-top:0.3rem">Tallene for ${forrige || 'sidste år'} er hentet fra det godkendte regnskab. Kategorien "Kontor og software" hed "Kontorartikler" i ${forrige || 'sidste år'}.</div>`;
   return html;
+}
+
+function rgUdskrivRegnskab() {
+  const kilde = document.getElementById('rg-regnskab').cloneNode(true);
+  kilde.querySelectorAll('.no-print').forEach(n => n.remove());
+  const titel = 'Regnskab ' + rgAar + ' - Glud og Omegns Borgerforening';
+  const css = '@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}body{font-family:Arial,Helvetica,sans-serif;color:#1d2b36;padding:16mm 18mm;font-size:11px;position:relative}' +
+    'table{width:100%;border-collapse:collapse;font-size:11px}td,th{padding:3px 6px!important}tr{page-break-inside:avoid}' +
+    '#wrap{position:relative;overflow:visible!important;box-shadow:none!important;border:0!important;padding:0!important;max-width:none!important}';
+  const doc = '<!DOCTYPE html><html lang="da"><head><meta charset="utf-8"><title>' + titel + '</title><style>' + css + '</style></head><body><div id="wrap">' + kilde.innerHTML + '</div></body></html>';
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  fr.contentDocument.open(); fr.contentDocument.write(doc); fr.contentDocument.close();
+  setTimeout(() => {
+    try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { rgMeld('Kunne ikke åbne udskrift: ' + e.message, 'fejl'); }
+    setTimeout(() => fr.remove(), 60000);
+  }, 300);
 }
 
 function rgVisRegnskab() {
