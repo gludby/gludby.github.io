@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-15</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-16</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-15</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-16</div>
     </div>
   </div>
 
@@ -2405,13 +2405,13 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift) {
     if (udest) tekst('KLADDE', W / 2, y, 9, { center: true, bold: true, color: rod });
     y -= 24;
   };
-  const gulSkilt = (pg, nr, under) => {
-    const [pw, ph] = [pg.getWidth(), pg.getHeight()];
-    const bw = 150, bh = 46, bx = pw - bw - 24, by = ph - bh - 24;
-    pg.drawRectangle({ x: bx, y: by, width: bw, height: bh, color: rgb(1, 0.85, 0), borderColor: rgb(0, 0, 0), borderWidth: 1.2 });
-    const n = rgSan(nr); const s = bold.widthOfTextAtSize(n, 24) > bw - 12 ? 15 : 24;
-    pg.drawText(n, { x: bx + bw / 2 - bold.widthOfTextAtSize(n, s) / 2, y: by + 22, size: s, font: bold, color: rgb(0, 0, 0) });
-    if (under) { const u = kort(under, bw - 10, 7); pg.drawText(u, { x: bx + bw / 2 - font.widthOfTextAtSize(u, 7) / 2, y: by + 8, size: 7, font, color: rgb(0.2, 0.2, 0.2) }); }
+  const gulSkilt = (pg, nr) => {
+    const pw = pg.getWidth(), ph = pg.getHeight();
+    const n = rgSan(nr); let s = 11; const maxW = 80;
+    while (bold.widthOfTextAtSize(n, s) > maxW && s > 6) s -= 0.5;
+    const bw = Math.max(44, bold.widthOfTextAtSize(n, s) + 12), bh = 19, bx = pw - bw - 8, by = ph - bh - 8;
+    pg.drawRectangle({ x: bx, y: by, width: bw, height: bh, color: rgb(1, 0.85, 0), borderColor: rgb(0, 0, 0), borderWidth: 0.8 });
+    pg.drawText(n, { x: bx + bw / 2 - bold.widthOfTextAtSize(n, s) / 2, y: by + (bh - s * 0.72) / 2, size: s, font: bold, color: rgb(0, 0, 0) });
     return { x: bx, y: by, w: bw, h: bh };
   };
 
@@ -2506,7 +2506,7 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift) {
       if (fejl) foerste.drawText(kort(fejl, W - 2 * M, 8), { x: M, y: H - 180, size: 8, font, color: graa });
       mangler.push(x.bilagsnr);
     }
-    const sk = gulSkilt(foerste, x.bilagsnr, x.dato.split('-').reverse().join('.') + '  ' + rgFmt(x.beloeb) + ' kr.');
+    const sk = gulSkilt(foerste, x.bilagsnr);
     links.push({ page: foerste, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' });
     bilagSider[x.bilagsnr] = foerste;
   }
@@ -2515,14 +2515,14 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift) {
   let kontSide = null;
   if (betalinger && betalinger.length) {
     nySide('Kontingentbetalinger ' + aar); kontSide = page;
-    const sk = gulSkilt(page, 'KONTINGENT', 'Fælles bilag til alle kontingentlinjer');
+    const sk = gulSkilt(page, 'KONTINGENT');
     links.push({ page, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' });
     y -= 40; tekst('Medlemmer, der har betalt for ' + aar, M, y, 12, { bold: true }); y -= 20;
-    const kap = () => { tekst('Navn', M, y, 7, { color: graa }); tekst('Type', M + 230, y, 7, { color: graa }); tekst('Betalt', M + 290, y, 7, { color: graa }); tekst('Måde', M + 350, y, 7, { color: graa }); tekst('Beløb', W - M, y, 7, { right: true, color: graa }); y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
+    const kap = () => { tekst('Navn', M, y, 7, { color: graa }); tekst('Type', M + 230, y, 7, { color: graa }); tekst('Betalt', M + 290, y, 7, { color: graa }); tekst('Måde', M + 370, y, 7, { color: graa }); tekst('Beløb', W - M, y, 7, { right: true, color: graa }); y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
     kap(); let sumB = 0;
     betalinger.forEach(b => {
       if (y < M + 20) { nySide('Kontingentbetalinger ' + aar + ' (fortsat)'); kap(); }
-      tekst(kort(b.navn, 225, 8), M, y, 8); tekst(b.type || '', M + 230, y, 8); tekst(b.dato || '', M + 290, y, 8); tekst(kort(b.metode || '', 90, 8), M + 350, y, 8); tekst(rgFmt(b.beloeb), W - M, y, 8, { right: true });
+      tekst(kort(b.navn, 225, 8), M, y, 8); tekst(b.type || '', M + 230, y, 8); tekst(b.dato || '', M + 290, y, 8); tekst(kort(b.metode || '', 100, 8), M + 370, y, 8); tekst(rgFmt(b.beloeb), W - M, y, 8, { right: true });
       sumB += b.beloeb; y -= 12;
     });
     if (y < M + 70) { nySide('Kontingentbetalinger ' + aar + ' (fortsat)'); }
@@ -2559,8 +2559,9 @@ async function rgHentRevisorPDF() {
     const mm = {}; (allMembers || []).forEach(m => mm[m.id] = m);
     const betal = (b.values || []).slice(1).map(r => { const o = {}; hd.forEach((k, i) => o[k] = r[i] || ''); return o; })
       .filter(o => String(o.aar) === String(rgAar) && !isNaN(rgParseTal(o.beloeb)))
-      .map(o => { const m = mm[o.medlemsId] || {}; return { navn: ([m.fornavn, m.efternavn].filter(Boolean).join(' ') + (m.navn2Fornavn ? ' og ' + m.navn2Fornavn : '') + (m.virksomhed ? ' (' + m.virksomhed + ')' : '')).trim() || '(ukendt medlem)', type: m.type === 'erhverv' ? 'Erhverv' : 'Husstand', dato: o.dato, beloeb: rgParseTal(o.beloeb), metode: o.metode }; })
-      .sort((a, c) => String(a.dato).split('.').reverse().join('').localeCompare(String(c.dato).split('.').reverse().join('')));
+      .map(o => { const m = mm[o.medlemsId] || {}; return { navn: ([m.fornavn, m.efternavn].filter(Boolean).join(' ') + (m.navn2Fornavn ? ' og ' + m.navn2Fornavn : '') + (m.virksomhed ? ' (' + m.virksomhed + ')' : '')).trim() || '(ukendt medlem)', type: m.type === 'erhverv' ? 'Erhverv' : 'Husstand', dato: String(o.dato || '').slice(0, 10), beloeb: rgParseTal(o.beloeb), metode: String(o.metode || '').replace(/\s*\(automatisk\)/i, '') }; })
+      .sort((a, c) => a.dato.localeCompare(c.dato))
+      .map(b => Object.assign(b, { dato: /^\d{4}-\d\d-\d\d$/.test(b.dato) ? b.dato.split('-').reverse().join('.') : b.dato }));
     const hentBilag = async x => { const r = await apiJsonp('getBilagFil', { id: x.id }); if (!r || !r.success) throw new Error((r && r.message) || 'Ingen svar'); return r; };
     const res = await rgByggRevisorPDF(rgAar, window.rgUdest || '', hentBilag, betal, t => rgMeld(t, 'info'));
     const blob = new Blob([res.bytes], { type: 'application/pdf' });
