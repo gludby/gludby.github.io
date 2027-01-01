@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-6</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-7</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-6</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-7</div>
     </div>
   </div>
 
@@ -557,7 +557,7 @@ indhold@gludby.dk</textarea>
       </div>
 
       <div class="card" id="rg-trin"></div>
-      <div id="rg-meld" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(860px,92vw);z-index:9999;padding:0.85rem 2.6rem 0.85rem 1rem;border-radius:12px;font-size:0.9rem;box-shadow:0 6px 24px rgba(0,0,0,0.18)"><span id="rg-meld-tekst"></span><button onclick="document.getElementById('rg-meld').style.display='none'" style="position:absolute;top:8px;right:12px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;color:inherit" aria-label="Luk">×</button></div>
+      <div id="rg-meld" style="display:none;position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(860px,92vw);z-index:9999;padding:0.85rem 2.6rem 0.85rem 1rem;border-radius:12px;font-size:0.9rem;box-shadow:0 6px 24px rgba(0,0,0,0.18)"><span id="rg-meld-spin" style="display:none;vertical-align:-4px;margin-right:0.6rem"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="3"/><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" dur="0.9s" repeatCount="indefinite"/></path></svg></span><span id="rg-meld-tekst"></span><button onclick="document.getElementById('rg-meld').style.display='none'" style="position:absolute;top:8px;right:12px;border:0;background:transparent;font-size:1.3rem;cursor:pointer;color:inherit" aria-label="Luk">×</button></div>
 
       <div class="stats-grid" id="rg-stats"></div>
 
@@ -1983,7 +1983,7 @@ function rgUpload(ev) {
     if (!rows.length) return toast('Kunne ikke finde linjer i filen. Er det kontoudtog fra Danske Bank (CSV)?', 'error');
     if (!confirm(`${rows.length} linjer fundet, fra ${rows[0].dato} til ${rows[rows.length - 1].dato}.\n\nUpload dem? Linjer, der allerede er hentet, springes over.`)) return;
     const foer = rgRows.length;
-    toast('Uploader…');
+    rgMeld('Uploader kontoudtog… et øjeblik', 'info');
     try {
       fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'importRegnskab', key: adminKey(), rows }) }).catch(() => {});
     } catch (err) { return toast('Upload fejlede: ' + err.message, 'error'); }
@@ -1993,7 +1993,7 @@ function rgUpload(ev) {
       if (rgRows.length > foer) break;
     }
     const nye = rgRows.length - foer;
-    toast(nye > 0 ? nye + ' nye linjer hentet' : 'Ingen nye linjer (alt fandtes allerede, eller serveren svarede ikke)', nye > 0 ? 'ok' : 'warn');
+    rgMeld(nye > 0 ? nye + ' nye linjer hentet' : 'Ingen nye linjer (alt fandtes allerede, eller serveren svarede ikke)', nye > 0 ? 'ok' : 'fejl');
   };
   rd.readAsText(fil, 'windows-1252');
 }
@@ -2145,12 +2145,13 @@ async function rgKoerRegler() {
   const liste = aendr.slice(0, 12).map(o => '• ' + String(o.x.tekst).substring(0, 28) + ': ' + (o.x.kategori || '?') + ' → ' + o.ny).join('\n');
   if (!confirm(aendr.length + ' linjer får ny kategori:\n\n' + liste + (aendr.length > 12 ? '\n… og ' + (aendr.length - 12) + ' flere' : '') + '\n\nHusk: kategorier, du selv har rettet, bliver også overskrevet. Fortsæt?')) return;
   const ups = aendr.map(o => ({ id: o.x.id, kategori: o.ny }));
+  rgMeld('Opdaterer ' + ups.length + ' kategorier…', 'info');
   for (let i = 0; i < ups.length; i += 12) {
     const r = await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 12) });
     if (!r || !r.success) return toast('Fejl: ' + ((r && r.message) || 'ukendt'), 'error');
   }
   await loadRegnskab(true);
-  toast(ups.length + ' linjer opdateret');
+  rgMeld(ups.length + ' linjer opdateret', 'ok');
 }
 
 function rgTrinHTML(alle) {
@@ -2215,6 +2216,7 @@ function rgMeld(tekst, type) {
   el.style.display = 'block'; el.style.background = farve[0]; el.style.color = farve[1];
   el.style.border = '1px solid ' + farve[1];
   document.getElementById('rg-meld-tekst').textContent = tekst;
+  document.getElementById('rg-meld-spin').style.display = type === 'info' ? 'inline-block' : 'none';
   clearTimeout(window.rgMeldTimer);
   if (type !== 'fejl') window.rgMeldTimer = setTimeout(() => { el.style.display = 'none'; }, type === 'ok' ? 8000 : 60000);
 }
@@ -2282,7 +2284,7 @@ async function rgBilagValgt(ev) {
 
 async function rgMedlemsliste() {
   try {
-    toast('Henter medlemsliste…');
+    rgMeld('Henter medlemsliste…', 'info');
     const b = await sheetsGet('Betalinger!A:I');
     const hd = (b.values && b.values[0]) || [];
     const bet = (b.values || []).slice(1).map(r => { const o = {}; hd.forEach((k, i) => o[k] = r[i] || ''); return o; })
@@ -2297,13 +2299,13 @@ async function rgMedlemsliste() {
       const bel = rgParseTal(o.beloeb); sum += isNaN(bel) ? 0 : bel; antal++;
       linjer.push([navn.trim(), m.adresse, [m.postnr, m.by].filter(Boolean).join(' '), m.type, o.dato, String(o.beloeb).replace('.', ','), o.metode].map(q).join(';'));
     });
-    if (!antal) return toast('Ingen betalinger fundet for ' + rgAar, 'warn');
+    if (!antal) return rgMeld('Ingen betalinger fundet for ' + rgAar, 'fejl');
     linjer.push(['I alt', '', '', '', '', String(sum).replace('.', ','), antal + ' betalinger'].map(q).join(';'));
     const blob = new Blob(['\uFEFF' + linjer.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = 'Medlemsliste-' + rgAar + '.csv';
     document.body.appendChild(a); a.click(); a.remove();
-    toast(antal + ' betalinger, i alt ' + rgFmt(sum) + ' kr.');
+    rgMeld(antal + ' betalinger hentet, i alt ' + rgFmt(sum) + ' kr.', 'ok');
   } catch (e) { toast('Kunne ikke hente medlemsliste: ' + e.message, 'error'); }
 }
 
