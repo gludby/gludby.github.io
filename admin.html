@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-2</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-3</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-2</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-3</div>
     </div>
   </div>
 
@@ -547,7 +547,7 @@ indhold@gludby.dk</textarea>
           </label>
           <button class="btn btn-primary" onclick="document.getElementById('rg-fil').click()">Upload kontoudtog (CSV)</button>
           <input type="file" id="rg-fil" accept=".csv,.txt" style="display:none" onchange="rgUpload(event)">
-          <button class="btn btn-secondary" onclick="rgTildelBilag()">Tildel bilagsnumre</button>
+          <button class="btn btn-secondary" onclick="rgKoerRegler()">Kør kategorireglerne igen</button>
           <button class="btn btn-secondary" onclick="rgTilfoej()">Tilføj bilag uden bankpost</button>
           <button class="btn btn-secondary" onclick="rgEksport()">Hent posteringer (CSV)</button>
           <button class="btn btn-secondary" onclick="rgMedlemsliste()">Hent medlemsliste til revisor (CSV)</button>
@@ -555,6 +555,8 @@ indhold@gludby.dk</textarea>
         </div>
         <div style="font-size:0.8rem;color:var(--muted);margin-top:0.7rem">Upload banens CSV-fil fra Danske Bank. Linjer, der allerede er hentet, springes over, så du trygt kan uploade en ny fil med de nyeste linjer. Nye år: upload bare det nye års kontoudtog.</div>
       </div>
+
+      <div class="card" id="rg-trin"></div>
 
       <div class="stats-grid" id="rg-stats"></div>
 
@@ -571,7 +573,8 @@ indhold@gludby.dk</textarea>
         <div style="padding:1.1rem 1.25rem 0.4rem" class="filter-bar">
           <button class="filter-btn active" onclick="rgFilter('alle',this)">Alle</button>
           <button class="filter-btn" onclick="rgFilter('kat',this)">Mangler kategori</button>
-          <button class="filter-btn" onclick="rgFilter('bilag',this)">Mangler bilag</button>
+          <button class="filter-btn" onclick="rgFilter('bilag',this)">Mangler bilagsnr.</button>
+          <button class="filter-btn" onclick="rgFilter('kvit',this)">Mangler kvittering</button>
           <input type="text" id="rg-soeg" placeholder="Søg i tekst…" oninput="rgRender()" style="margin-left:auto">
         </div>
         <div class="table-wrap"><table>
@@ -1997,6 +2000,7 @@ async function loadRegnskab(stille) {
   const r = await apiJsonp('getRegnskab', {});
   if (!r || !r.success) { if (!stille) toast('Kunne ikke hente regnskab: ' + ((r && r.message) || 'ukendt fejl'), 'error'); return; }
   rgRows = r.rows || [];
+  if (!window.rgAutoNr && rgRows.some(x => !x.bilagsnr)) { window.rgAutoNr = true; rgTildelBilag(true); }
   const aar = Array.from(new Set(rgRows.map(x => Number(x.aar)).concat([new Date().getFullYear()]))).sort((a, b) => b - a);
   if (aar.indexOf(rgAar) === -1) rgAar = aar[0];
   const sel = document.getElementById('rg-aar');
@@ -2016,6 +2020,7 @@ function rgMangler(x) { return !x.kategori || x.kategori === RG_UAFKLARET; }
 
 function rgRender() {
   const alle = rgAarRows();
+  document.getElementById('rg-trin').innerHTML = rgTrinHTML(alle);
   // statistik
   const mKat = alle.filter(rgMangler).length;
   const mBilag = alle.filter(x => !x.bilagsnr).length;
@@ -2052,6 +2057,7 @@ function rgRender() {
   let vis = alle;
   if (rgFilterVal === 'kat') vis = vis.filter(rgMangler);
   if (rgFilterVal === 'bilag') vis = vis.filter(x => !x.bilagsnr);
+  if (rgFilterVal === 'kvit') vis = vis.filter(rgMangKvit);
   if (soeg) vis = vis.filter(x => String(x.tekst).toLowerCase().indexOf(soeg) !== -1);
   const tb = document.getElementById('rg-tbody');
   if (!vis.length) { tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
@@ -2094,21 +2100,62 @@ async function rgSend() {
   toast('Gemt');
 }
 
-async function rgTildelBilag() {
+async function rgTildelBilag(stille) {
+  const r = await apiJsonp('tildelBilag', {});
+  if (!r || !r.success) { if (!stille) toast('Kunne ikke tildele bilagsnumre', 'error'); return; }
+  await loadRegnskab(true);
+  if (!stille) toast(r.tildelt ? r.tildelt + ' bilagsnumre tildelt' : 'Alle linjer har allerede et bilagsnummer');
+}
+
+// kræver linjen en kvittering? (bankens gebyrer, kontingent og interne posteringer dækkes af kontoudtog/medlemsregister)
+function rgKraeverKvit(x) {
+  const k = x.kategori || '';
+  if (/^Gebyr/.test(k) || k === 'Kontingent' || k === 'Erhvervsabonnement' || k === RG_UDEN_RESULTAT || k === 'Regulering/øreafrunding' || k === 'Øreafrunding') return false;
+  return true;
+}
+function rgMangKvit(x) { return rgKraeverKvit(x) && !x.bilagUrl; }
+
+async function rgKoerRegler() {
   const alle = rgAarRows();
-  const mangler = alle.filter(x => !x.bilagsnr);
-  if (!mangler.length) return toast('Alle linjer har allerede et bilagsnummer');
-  let max = 0;
-  alle.forEach(x => { const m = /-(\d+)$/.exec(x.bilagsnr || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-  if (!confirm(`Tildel fortløbende bilagsnumre til ${mangler.length} linjer, fra ${String(rgAar).slice(-2)}-${('00' + (max + 1)).slice(-3)}?\n\nBilagsnummeret skrives på kvitteringen, så den kan findes igen.`)) return;
-  const ups = mangler.map((x, i) => ({ id: x.id, bilagsnr: String(rgAar).slice(-2) + '-' + ('00' + (max + 1 + i)).slice(-3) }));
-  toast('Tildeler bilagsnumre…');
+  const aendr = [];
+  alle.forEach(x => { const ny = rgGaet(x.tekst, Number(x.beloeb)); if (ny !== RG_UAFKLARET && ny !== x.kategori) aendr.push({ x, ny }); });
+  if (!aendr.length) return toast('Reglerne giver ingen nye forslag');
+  const liste = aendr.slice(0, 12).map(o => '• ' + String(o.x.tekst).substring(0, 28) + ': ' + (o.x.kategori || '?') + ' → ' + o.ny).join('\n');
+  if (!confirm(aendr.length + ' linjer får ny kategori:\n\n' + liste + (aendr.length > 12 ? '\n… og ' + (aendr.length - 12) + ' flere' : '') + '\n\nHusk: kategorier, du selv har rettet, bliver også overskrevet. Fortsæt?')) return;
+  const ups = aendr.map(o => ({ id: o.x.id, kategori: o.ny }));
   for (let i = 0; i < ups.length; i += 12) {
     const r = await apiJsonp('updateRegnskab', { updates: ups.slice(i, i + 12) });
-    if (!r || !r.success) return toast('Fejl under tildeling: ' + ((r && r.message) || 'ukendt'), 'error');
+    if (!r || !r.success) return toast('Fejl: ' + ((r && r.message) || 'ukendt'), 'error');
   }
   await loadRegnskab(true);
-  toast(ups.length + ' bilagsnumre tildelt');
+  toast(ups.length + ' linjer opdateret');
+}
+
+function rgTrinHTML(alle) {
+  const bank = alle.filter(rgErBank);
+  let stemmer = false, diffTxt = '';
+  if (bank.length) {
+    const aaben = Number(bank[0].saldo) - Number(bank[0].beloeb);
+    const bev = bank.reduce((s, x) => s + Number(x.beloeb), 0);
+    const diff = Math.round((aaben + bev - Number(bank[bank.length - 1].saldo)) * 100) / 100;
+    stemmer = diff === 0; diffTxt = stemmer ? 'Stemmer med banken. Seneste linje ' + bank[bank.length - 1].dato.split('-').reverse().join('.') : 'Forskel ' + rgFmt(diff) + ' kr.';
+  }
+  const mKat = alle.filter(rgMangler).length;
+  const mNr = alle.filter(x => !x.bilagsnr).length;
+  const mKvit = alle.filter(rgMangKvit).length;
+  const trin = [
+    { t: 'Kontoudtog', ok: alle.length > 0 && stemmer, s: alle.length ? diffTxt : 'Upload kontoudtog (CSV)' },
+    { t: 'Kategorier', ok: alle.length > 0 && mKat === 0, s: mKat ? mKat + ' mangler' : 'Alle kategoriseret' },
+    { t: 'Bilagsnumre', ok: alle.length > 0 && mNr === 0, s: mNr ? mNr + ' mangler' : 'Alle har nr.' },
+    { t: 'Kvitteringer', ok: alle.length > 0 && mKvit === 0, s: mKvit ? mKvit + ' mangler' : 'Alle uploadet' },
+    { t: 'Regnskab', ok: false, s: 'Kommer', grå: true },
+    { t: 'Revisor', ok: false, s: 'Kommer', grå: true }
+  ];
+  return '<div class="card-title">Fra kontoudtog til regnskab</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem">' +
+    trin.map((t, i) => `<div style="border:1px solid ${t.ok ? '#27AE60' : t.grå ? '#D5DEE7' : '#E6A817'};background:${t.ok ? '#EAF7EF' : t.grå ? '#F4F6F8' : '#FFF8E1'};border-radius:10px;padding:0.7rem">
+      <div style="font-size:0.72rem;color:var(--muted)">Trin ${i + 1}</div>
+      <div style="font-weight:700;font-size:0.9rem">${t.ok ? '✓ ' : ''}${t.t}</div>
+      <div style="font-size:0.78rem;color:${t.ok ? '#1E8449' : 'var(--muted)'}">${escH(t.s)}</div></div>`).join('') + '</div>';
 }
 
 function rgEksport() {
@@ -2142,12 +2189,6 @@ function rgTilfoej() {
 let rgBilagId = null;
 function rgBilagKnap(id) { rgBilagId = id; document.getElementById('rg-bilagfil').click(); }
 
-function rgNaesteBilagsnr() {
-  let max = 0;
-  rgAarRows().forEach(x => { const m = /-(\d+)$/.exec(x.bilagsnr || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
-  return String(rgAar).slice(-2) + '-' + ('00' + (max + 1)).slice(-3);
-}
-
 function rgKomprimer(fil) {
   return new Promise((res, rej) => {
     if (fil.type === 'application/pdf') {
@@ -2179,10 +2220,10 @@ async function rgBilagValgt(ev) {
   if (!x) return;
   try {
     if (!x.bilagsnr) {
-      const nr = rgNaesteBilagsnr();
-      const r0 = await apiJsonp('updateRegnskab', { updates: [{ id, bilagsnr: nr }] });
-      if (!r0 || !r0.success) throw new Error('Kunne ikke tildele bilagsnummer');
-      x.bilagsnr = nr;
+      await rgTildelBilag(true);
+      const y0 = rgRows.find(r => r.id === id);
+      if (!y0 || !y0.bilagsnr) throw new Error('Kunne ikke tildele bilagsnummer');
+      x.bilagsnr = y0.bilagsnr;
     }
     toast('Uploader bilag ' + x.bilagsnr + '…');
     const f = await rgKomprimer(fil);
