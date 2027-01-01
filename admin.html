@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2026.12.31-3</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-1</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2026.12.31-3</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-1</div>
     </div>
   </div>
 
@@ -376,7 +376,7 @@ td:nth-child(3){white-space:nowrap}
 
       <div class="card" id="dublet-panel" style="display:none;border:2px solid #E6A817">
         <div class="card-title" style="color:#b07d00">⚠️ Mulige dubletter <span id="dublet-count" style="font-size:0.85rem;font-weight:400"></span></div>
-        <div style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">Nye tilmeldinger der ligner eksisterende medlemmer. Klik for at sammenligne og evt. flette.</div>
+        <div style="font-size:0.83rem;color:var(--muted);margin-bottom:0.75rem">To poster der ligner hinanden (samme telefon, mail, eller samme adresse og navn). Det er kun en advarsel til dig: ingen tilmelding eller betaling bliver afvist.</div>
         <div id="dublet-tbody"></div>
       </div>
 
@@ -548,7 +548,10 @@ indhold@gludby.dk</textarea>
           <button class="btn btn-primary" onclick="document.getElementById('rg-fil').click()">Upload kontoudtog (CSV)</button>
           <input type="file" id="rg-fil" accept=".csv,.txt" style="display:none" onchange="rgUpload(event)">
           <button class="btn btn-secondary" onclick="rgTildelBilag()">Tildel bilagsnumre</button>
-          <button class="btn btn-secondary" onclick="rgEksport()">Hent liste til revisor (CSV)</button>
+          <button class="btn btn-secondary" onclick="rgTilfoej()">Tilføj bilag uden bankpost</button>
+          <button class="btn btn-secondary" onclick="rgEksport()">Hent posteringer (CSV)</button>
+          <button class="btn btn-secondary" onclick="rgMedlemsliste()">Hent medlemsliste til revisor (CSV)</button>
+          <input type="file" id="rg-bilagfil" accept="image/*,.pdf" style="display:none" onchange="rgBilagValgt(event)">
         </div>
         <div style="font-size:0.8rem;color:var(--muted);margin-top:0.7rem">Upload banens CSV-fil fra Danske Bank. Linjer, der allerede er hentet, springes over, så du trygt kan uploade en ny fil med de nyeste linjer. Nye år: upload bare det nye års kontoudtog.</div>
       </div>
@@ -572,8 +575,8 @@ indhold@gludby.dk</textarea>
           <input type="text" id="rg-soeg" placeholder="Søg i tekst…" oninput="rgRender()" style="margin-left:auto">
         </div>
         <div class="table-wrap"><table>
-          <thead><tr><th>Dato</th><th>Tekst</th><th style="text-align:right">Beløb</th><th style="text-align:right">Saldo</th><th>Kategori</th><th>Bilagsnr.</th><th>Note</th></tr></thead>
-          <tbody id="rg-tbody"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Indlæser…</td></tr></tbody>
+          <thead><tr><th>Dato</th><th>Tekst</th><th style="text-align:right">Beløb</th><th style="text-align:right">Saldo</th><th>Kategori</th><th>Bilagsnr.</th><th>Bilag</th><th>Note</th></tr></thead>
+          <tbody id="rg-tbody"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Indlæser…</td></tr></tbody>
         </table></div>
       </div>
     </div>
@@ -1057,97 +1060,98 @@ function normalizeAdresse(adr) {
   return (adr || '').toLowerCase().split(',')[0].replace(/[.\s]+/g, ' ').trim();
 }
 
-function detectDubletter() {
-  const nyeMembers = allMembers.filter(m => m.status === 'ny');
-  const eksisterendeMembers = allMembers.filter(m => m.status !== 'ny');
-  const dubletter = [];
-
-  for (const ny of nyeMembers) {
-    const nyAdr = normalizeAdresse(ny.adresse) + '|' + String(ny.postnr || '').trim();
-    for (const eks of eksisterendeMembers) {
-      if (eks.id === ny.id) continue;
-      const eksAdr = normalizeAdresse(eks.adresse) + '|' + String(eks.postnr || '').trim();
-      // Match på adresse
-      if (!nyAdr.startsWith('|') && nyAdr === eksAdr) {
-        dubletter.push({ ny, eks });
-        break;
+function dubNorm_(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9æøå]+/g, ''); }
+function dubTlf_(s) { const d = String(s || '').replace(/\D/g, ''); return d.length >= 8 ? d.slice(-8) : ''; }
+function dubNavne_(m) { return [m.fornavn, m.navn2Fornavn].map(dubNorm_).filter(Boolean); }
+function dubEfter_(m) { return [m.efternavn, m.navn2Efternavn].map(dubNorm_).filter(Boolean); }
+function dubFind(medlemmer) {
+  const aktive = medlemmer.filter(m => !['frameldt', 'udgaaet', 'fraflyttet'].includes(m.status));
+  const par = [];
+  for (let i = 0; i < aktive.length; i++) {
+    for (let j = i + 1; j < aktive.length; j++) {
+      const a = aktive[i], b = aktive[j];
+      const grunde = [];
+      const ta = dubTlf_(a.tlf), tb = dubTlf_(b.tlf);
+      if (ta && ta === tb) grunde.push('samme telefonnummer');
+      const ma = String(a.mail || '').trim().toLowerCase(), mb = String(b.mail || '').trim().toLowerCase();
+      if (ma && ma === mb) grunde.push('samme mailadresse');
+      const aa = normalizeAdresse(a.adresse) + '|' + String(a.postnr || '').trim();
+      const ab = normalizeAdresse(b.adresse) + '|' + String(b.postnr || '').trim();
+      const sammeAdr = !aa.startsWith('|') && aa === ab;
+      if (sammeAdr) {
+        const fn = dubNavne_(a).some(x => dubNavne_(b).includes(x));
+        const en = dubEfter_(a).some(x => dubEfter_(b).includes(x));
+        if (fn) grunde.push('samme adresse og samme fornavn');
+        else if (en) grunde.push('samme adresse og efternavn');
       }
-      // Match på efternavn + by
-      const nyNavn = (ny.efternavn || '').toLowerCase();
-      const eksNavn = (eks.efternavn || '').toLowerCase();
-      if (nyNavn && eksNavn && nyNavn === eksNavn && (ny.by||'').toLowerCase() === (eks.by||'').toLowerCase()) {
-        dubletter.push({ ny, eks });
-        break;
+      const fa = dubNorm_(a.fornavn) + dubNorm_(a.efternavn), fb = dubNorm_(b.fornavn) + dubNorm_(b.efternavn);
+      if (fa && fa === fb && String(a.postnr || '').trim() === String(b.postnr || '').trim() && !sammeAdr) grunde.push('samme navn i samme postnummer');
+      if (grunde.length) {
+        const aGammel = String(a.oprettet || '') <= String(b.oprettet || '');
+        par.push({ a: aGammel ? a : b, b: aGammel ? b : a, grunde });
       }
     }
   }
+  return par;
+}
+function dubNoegle_(p) { return [p.a.id, p.b.id].sort().join('|'); }
+function dubAfvist_() { try { return JSON.parse(localStorage.getItem('glud_dub_afvist') || '[]'); } catch (e) { return []; } }
 
+function detectDubletter() {
+  const afvist = dubAfvist_();
+  const par = dubFind(allMembers).filter(p => afvist.indexOf(dubNoegle_(p)) === -1);
   const panel = document.getElementById('dublet-panel');
   const tbody = document.getElementById('dublet-tbody');
-  if (dubletter.length === 0) { panel.style.display = 'none'; return; }
-
+  if (!par.length) { panel.style.display = 'none'; return; }
   panel.style.display = 'block';
-  document.getElementById('dublet-count').textContent = '(' + dubletter.length + ' fundet)';
-  tbody.innerHTML = dubletter.map(({ny, eks}) => `
-    <div style="background:var(--cream);border-radius:8px;padding:0.85rem;margin-bottom:0.75rem;display:grid;grid-template-columns:1fr 1fr auto;gap:1rem;align-items:start">
+  document.getElementById('dublet-count').textContent = '(' + par.length + ' fundet)';
+  const kort = (m, titel) => `
       <div>
-        <div style="font-size:0.7rem;text-transform:uppercase;color:var(--muted);margin-bottom:0.25rem">Eksisterende</div>
-        <strong>${eks.fornavn} ${eks.efternavn}</strong><br>
-        <span style="font-size:0.82rem;color:var(--muted)">${eks.adresse}, ${eks.postnr} ${eks.by}</span><br>
-        <span style="font-size:0.82rem">📱 ${eks.tlf || '–'} &nbsp; ✉️ ${eks.mail || '–'}</span><br>
-        <span style="font-size:0.78rem;color:var(--muted)">Status: ${eks.status}</span>
+        <div style="font-size:0.7rem;text-transform:uppercase;color:var(--muted);margin-bottom:0.25rem">${titel}</div>
+        <strong>${escH(m.fornavn)} ${escH(m.efternavn)}</strong>${m.navn2Fornavn ? ' og ' + escH(m.navn2Fornavn) : ''}<br>
+        <span style="font-size:0.82rem;color:var(--muted)">${escH(m.adresse)}, ${escH(m.postnr)} ${escH(m.by)}</span><br>
+        <span style="font-size:0.82rem">📱 ${escH(m.tlf || '–')} &nbsp; ✉️ ${escH(m.mail || '–')}</span><br>
+        <span style="font-size:0.78rem;color:var(--muted)">Status: ${escH(m.status)} · Betaling: ${escH(m.betalingsønske || '–')}</span>
+      </div>`;
+  tbody.innerHTML = par.map(p => `
+    <div style="background:var(--cream);border-radius:8px;padding:0.85rem;margin-bottom:0.75rem">
+      <div style="font-size:0.8rem;color:#b07d00;margin-bottom:0.5rem"><strong>Hvorfor:</strong> ${escH(p.grunde.join(', '))}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">${kort(p.a, 'Ældste post')}${kort(p.b, 'Nyeste post')}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-top:0.75rem">
+        <button class="btn btn-sm btn-primary" onclick="dubBehold('${p.a.id}','${p.b.id}')">Behold ældste, fjern nyeste</button>
+        <button class="btn btn-sm btn-primary" onclick="dubBehold('${p.b.id}','${p.a.id}')">Behold nyeste, fjern ældste</button>
+        <button class="btn btn-sm btn-secondary" onclick="dubBegge('${p.a.id}','${p.b.id}')">De er forskellige, bevar begge</button>
       </div>
-      <div>
-        <div style="font-size:0.7rem;text-transform:uppercase;color:#b07d00;margin-bottom:0.25rem">Ny tilmelding</div>
-        <strong>${ny.fornavn} ${ny.efternavn}</strong><br>
-        <span style="font-size:0.82rem;color:var(--muted)">${ny.adresse}, ${ny.postnr} ${ny.by}</span><br>
-        <span style="font-size:0.82rem">📱 ${ny.tlf || '–'} &nbsp; ✉️ ${ny.mail || '–'}</span><br>
-        <span style="font-size:0.78rem;color:var(--muted)">Betalingsønske: ${ny.betalingsønske || '–'}</span>
-      </div>
-      <div style="display:flex;flex-direction:column;gap:0.5rem">
-        <button class="btn btn-sm btn-primary" onclick="fletDublet('${eks.id}','${ny.id}')" style="white-space:nowrap">🔀 Flet</button>
-        <button class="btn btn-sm btn-secondary" onclick="bevarBegge('${ny.id}')" style="white-space:nowrap">Bevar begge</button>
-        <button class="btn btn-sm" style="background:rgba(192,57,43,0.1);color:var(--danger);white-space:nowrap" onclick="sletNy('${ny.id}')">🗑 Slet ny</button>
-      </div>
-    </div>
-  `).join('');
+    </div>`).join('');
 }
 
-async function fletDublet(eksId, nyId) {
-  const eks = allMembers.find(m => m.id === eksId);
-  const ny = allMembers.find(m => m.id === nyId);
-  if (!eks || !ny) return;
-  if (!confirm("Flet? Overfører tlf/mail fra " + ny.fornavn + " til " + eks.fornavn + " og sletter den nye tilmelding.")) return;
-  // Opdater eksisterende med ny tlf og mail
-  await api('updateMember', {
-    id: eks.id,
-    fornavn: eks.fornavn, efternavn: eks.efternavn,
-    adresse: eks.adresse, postnr: eks.postnr, by: eks.by,
-    tlf: ny.tlf || eks.tlf,
-    mail: ny.mail || eks.mail,
-    type: eks.type, status: eks.status, noter: eks.noter,
-    navn2Fornavn: eks.navn2Fornavn || '', navn2Efternavn: eks.navn2Efternavn || '',
-    betalingsønske: ny.betalingsønske || eks.betalingsønske,
-  });
-  // Sæt ny til frameldt
-  await api('updateStatus', { id: nyId, status: 'frameldt' });
-  toast('Flettet! ' + ny.fornavn + ' er nu slettet og data overført.');
+async function dubBehold(keepId, fjernId) {
+  const k = allMembers.find(m => m.id === keepId), f = allMembers.find(m => m.id === fjernId);
+  if (!k || !f) return;
+  const ekstra = [];
+  if (f.tlf && dubTlf_(f.tlf) !== dubTlf_(k.tlf)) ekstra.push('tlf ' + f.tlf);
+  if (f.mail && String(f.mail).toLowerCase() !== String(k.mail || '').toLowerCase()) ekstra.push('mail ' + f.mail);
+  if (!confirm('Behold ' + k.fornavn + ' ' + k.efternavn + ' (status ' + k.status + ') og sæt den anden post til frameldt?' +
+      (ekstra.length ? '\n\nDen anden posts ' + ekstra.join(' og ') + ' skrives i noter på den, du beholder.' : ''))) return;
+  if (ekstra.length) {
+    await api('updateMember', {
+      id: k.id, fornavn: k.fornavn, efternavn: k.efternavn, adresse: k.adresse, postnr: k.postnr, by: k.by,
+      tlf: k.tlf, mail: k.mail, type: k.type, status: k.status,
+      noter: ((k.noter ? k.noter + ' | ' : '') + 'Tidl. post: ' + ekstra.join(', ')).substring(0, 300),
+      navn2Fornavn: k.navn2Fornavn || '', navn2Efternavn: k.navn2Efternavn || '', betalingsønske: k.betalingsønske
+    });
+  }
+  await api('updateStatus', { id: f.id, status: 'frameldt' });
+  toast('Dublet ryddet');
   await loadData();
 }
 
-async function bevarBegge(nyId) {
-  // Sæt ny til inaktiv så den ikke dukker op igen som dublet
-  await api('updateStatus', { id: nyId, status: 'inaktiv' });
-  toast('Begge bevaret.');
-  await loadData();
-}
-
-async function sletNy(nyId) {
-  const ny = allMembers.find(m => m.id === nyId);
-  if (!confirm("Slet " + (ny?.fornavn||"") + " " + (ny?.efternavn||""))) return;
-  await api('updateStatus', { id: nyId, status: 'frameldt' });
-  toast('Slettet.');
-  await loadData();
+function dubBegge(idA, idB) {
+  const afvist = dubAfvist_();
+  afvist.push([idA, idB].sort().join('|'));
+  try { localStorage.setItem('glud_dub_afvist', JSON.stringify(afvist)); } catch (e) {}
+  detectDubletter();
+  toast('Markeret som forskellige');
 }
 function toggleClearBtn() {
   const val = document.getElementById('search-input').value;
@@ -1968,7 +1972,8 @@ function rgFilter(f, el) {
   el.classList.add('active');
   rgRender();
 }
-function rgAarRows() { return rgRows.filter(x => Number(x.aar) === rgAar); }
+function rgAarRows() { return rgRows.filter(x => Number(x.aar) === rgAar).map((x, i) => ({ x, i })).sort((a, b) => (a.x.dato < b.x.dato ? -1 : a.x.dato > b.x.dato ? 1 : a.i - b.i)).map(o => o.x); }
+function rgErBank(x) { return x.saldo !== '' && x.saldo != null; }
 function rgMangler(x) { return !x.kategori || x.kategori === RG_UAFKLARET; }
 
 function rgRender() {
@@ -1993,12 +1998,16 @@ function rgRender() {
   // afstemning mod banken
   const af = document.getElementById('rg-afstemning');
   if (alle.length) {
-    const aaben = Number(alle[0].saldo) - Number(alle[0].beloeb);
-    const bev = alle.reduce((s, x) => s + Number(x.beloeb), 0);
-    const slut = Number(alle[alle.length - 1].saldo);
+    const bank = alle.filter(rgErBank);
+    if (!bank.length) af.innerHTML = '';
+    else {
+    const aaben = Number(bank[0].saldo) - Number(bank[0].beloeb);
+    const bev = bank.reduce((s, x) => s + Number(x.beloeb), 0);
+    const slut = Number(bank[bank.length - 1].saldo);
     const diff = Math.round((aaben + bev - slut) * 100) / 100;
     af.innerHTML = `Åbningssaldo ${rgFmt(aaben)} kr. + bevægelse ${rgFmt(bev)} kr. = ${rgFmt(aaben + bev)} kr. · Banken: ${rgFmt(slut)} kr. · ` +
       (diff === 0 ? '<strong style="color:var(--ok)">Stemmer med banken ✓</strong>' : `<strong style="color:var(--danger)">Forskel ${rgFmt(diff)} kr. (mangler der linjer?)</strong>`);
+    }
   } else af.innerHTML = '';
   // linjer
   const soeg = (document.getElementById('rg-soeg').value || '').toLowerCase();
@@ -2007,7 +2016,7 @@ function rgRender() {
   if (rgFilterVal === 'bilag') vis = vis.filter(x => !x.bilagsnr);
   if (soeg) vis = vis.filter(x => String(x.tekst).toLowerCase().indexOf(soeg) !== -1);
   const tb = document.getElementById('rg-tbody');
-  if (!vis.length) { tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
+  if (!vis.length) { tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:2rem">Ingen linjer at vise</td></tr>'; return; }
   const optHTML = valgt => RG_KATEGORIER.map(k => `<option value="${escH(k)}"${k === valgt ? ' selected' : ''}>${escH(k)}</option>`).join('');
   tb.innerHTML = vis.map(x => {
     const b = Number(x.beloeb);
@@ -2017,9 +2026,10 @@ function rgRender() {
       <td style="white-space:nowrap;font-size:0.83rem">${dato}</td>
       <td style="font-size:0.83rem;max-width:280px;word-break:break-word">${escH(x.tekst)}</td>
       <td style="text-align:right;white-space:nowrap;color:${b < 0 ? 'var(--danger)' : '#1E8449'}">${rgFmt(b)}</td>
-      <td style="text-align:right;white-space:nowrap;font-size:0.8rem;color:var(--muted)">${rgFmt(x.saldo)}</td>
+      <td style="text-align:right;white-space:nowrap;font-size:0.8rem;color:var(--muted)">${rgErBank(x) ? rgFmt(x.saldo) : 'uden bank'}</td>
       <td><select onchange="rgRet('${x.id}','kategori',this.value)" style="padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem;max-width:200px">${optHTML(kat)}</select></td>
       <td><input type="text" value="${escH(x.bilagsnr)}" onchange="rgRet('${x.id}','bilagsnr',this.value.trim())" style="width:92px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
+      <td style="white-space:nowrap;font-size:0.8rem">${x.bilagUrl ? `<a href="${escH(x.bilagUrl)}" target="_blank" rel="noopener">Åbn</a> · ` : ''}<a href="#" onclick="rgBilagKnap('${x.id}');return false">${x.bilagUrl ? 'Skift' : 'Upload'}</a></td>
       <td><input type="text" value="${escH(x.noter)}" onchange="rgRet('${x.id}','noter',this.value)" style="width:170px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
     </tr>`;
   }).join('');
@@ -2074,6 +2084,108 @@ function rgEksport() {
   a.href = URL.createObjectURL(blob);
   a.download = 'Posteringer-' + rgAar + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
+}
+
+
+function rgTilfoej() {
+  const dato = prompt('Dato (dd.mm.åååå):', new Date().toLocaleDateString('da-DK'));
+  if (!dato) return;
+  const tekst = prompt('Tekst (fx "SMS-kredit GatewayAPI, betalt af Gert"):');
+  if (!tekst) return;
+  const beloeb = rgParseTal(prompt('Beløb i kr. (udgift med minus, fx -125,00):'));
+  if (isNaN(beloeb)) return toast('Beløbet kunne ikke læses', 'error');
+  apiJsonp('addRegnskabLinje', { dato, tekst, beloeb, kategori: rgGaet(tekst, beloeb) }).then(async r => {
+    if (!r || !r.success) return toast('Kunne ikke tilføje: ' + ((r && r.message) || 'ukendt fejl'), 'error');
+    await loadRegnskab(true);
+    toast('Bilag tilføjet');
+  });
+}
+
+let rgBilagId = null;
+function rgBilagKnap(id) { rgBilagId = id; document.getElementById('rg-bilagfil').click(); }
+
+function rgNaesteBilagsnr() {
+  let max = 0;
+  rgAarRows().forEach(x => { const m = /-(\d+)$/.exec(x.bilagsnr || ''); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+  return String(rgAar).slice(-2) + '-' + ('00' + (max + 1)).slice(-3);
+}
+
+function rgKomprimer(fil) {
+  return new Promise((res, rej) => {
+    if (fil.type === 'application/pdf') {
+      if (fil.size > 6 * 1024 * 1024) return rej(new Error('PDF-filen er over 6 MB'));
+      const rd = new FileReader();
+      rd.onload = () => res({ b64: String(rd.result).split(',')[1], mime: fil.type, navn: fil.name });
+      rd.onerror = () => rej(new Error('Kunne ikke læse filen'));
+      return rd.readAsDataURL(fil);
+    }
+    const img = new Image();
+    img.onload = () => {
+      const maxS = 1800, s = Math.min(1, maxS / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      res({ b64: cv.toDataURL('image/jpeg', 0.82).split(',')[1], mime: 'image/jpeg', navn: fil.name.replace(/\.[^.]+$/, '') + '.jpg' });
+    };
+    img.onerror = () => rej(new Error('Kunne ikke læse billedet'));
+    img.src = URL.createObjectURL(fil);
+  });
+}
+
+async function rgBilagValgt(ev) {
+  const fil = ev.target.files[0];
+  ev.target.value = '';
+  const id = rgBilagId;
+  if (!fil || !id) return;
+  const x = rgRows.find(r => r.id === id);
+  if (!x) return;
+  try {
+    if (!x.bilagsnr) {
+      const nr = rgNaesteBilagsnr();
+      const r0 = await apiJsonp('updateRegnskab', { updates: [{ id, bilagsnr: nr }] });
+      if (!r0 || !r0.success) throw new Error('Kunne ikke tildele bilagsnummer');
+      x.bilagsnr = nr;
+    }
+    toast('Uploader bilag ' + x.bilagsnr + '…');
+    const f = await rgKomprimer(fil);
+    fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'uploadBilag', key: adminKey(), id, filnavn: f.navn, mime: f.mime, b64: f.b64 }) }).catch(() => {});
+    const gammel = x.bilagUrl || '';
+    for (let i = 0; i < 8; i++) {
+      await new Promise(r => setTimeout(r, 2500));
+      await loadRegnskab(true);
+      const y = rgRows.find(r => r.id === id);
+      if (y && y.bilagUrl && y.bilagUrl !== gammel) return toast('Bilag ' + y.bilagsnr + ' gemt i Google Drive');
+    }
+    toast('Bilaget blev ikke bekræftet. Er Drive-tilladelsen givet (kør godkendDrive i Apps Script)?', 'error');
+  } catch (e) { toast('Fejl: ' + e.message, 'error'); }
+}
+
+async function rgMedlemsliste() {
+  try {
+    toast('Henter medlemsliste…');
+    const b = await sheetsGet('Betalinger!A:I');
+    const hd = (b.values && b.values[0]) || [];
+    const bet = (b.values || []).slice(1).map(r => { const o = {}; hd.forEach((k, i) => o[k] = r[i] || ''); return o; })
+      .filter(o => String(o.aar) === String(rgAar));
+    const mm = {}; (allMembers || []).forEach(m => mm[m.id] = m);
+    const q = s => '"' + String(s == null ? '' : s).replace(/"/g, '""') + '"';
+    const linjer = [['Navn', 'Adresse', 'Postnr og by', 'Type', 'Betalingsdato', 'Beløb', 'Betalingsmåde'].map(q).join(';')];
+    let sum = 0, antal = 0;
+    bet.forEach(o => {
+      const m = mm[o.medlemsId] || {};
+      const navn = [m.fornavn, m.efternavn].filter(Boolean).join(' ') + (m.navn2Fornavn ? ' og ' + [m.navn2Fornavn, m.navn2Efternavn || m.efternavn].filter(Boolean).join(' ') : '') + (m.virksomhed ? ' (' + m.virksomhed + ')' : '');
+      const bel = rgParseTal(o.beloeb); sum += isNaN(bel) ? 0 : bel; antal++;
+      linjer.push([navn.trim(), m.adresse, [m.postnr, m.by].filter(Boolean).join(' '), m.type, o.dato, String(o.beloeb).replace('.', ','), o.metode].map(q).join(';'));
+    });
+    if (!antal) return toast('Ingen betalinger fundet for ' + rgAar, 'warn');
+    linjer.push(['I alt', '', '', '', '', String(sum).replace('.', ','), antal + ' betalinger'].map(q).join(';'));
+    const blob = new Blob(['\uFEFF' + linjer.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'Medlemsliste-' + rgAar + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    toast(antal + ' betalinger, i alt ' + rgFmt(sum) + ' kr.');
+  } catch (e) { toast('Kunne ikke hente medlemsliste: ' + e.message, 'error'); }
 }
 
 // Init SMS preview
