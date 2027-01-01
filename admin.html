@@ -291,7 +291,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-25</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-26</div>
   </div>
 </div>
 
@@ -322,7 +322,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-25</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-26</div>
     </div>
   </div>
 
@@ -556,24 +556,13 @@ indhold@gludby.dk</textarea>
       <div class="page-title">Regnskab</div>
       <div class="page-sub">Kontoudtog, kategorier og bilagsnumre</div>
 
-      <div class="card">
-        <div style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center">
-          <label style="font-size:0.85rem;color:var(--muted)">Regnskabsår
-            <select id="rg-aar" onchange="rgVisAar(this.value)" style="margin-left:0.4rem;padding:0.45rem 0.7rem;border:1px solid #D5DEE7;border-radius:10px;font-family:inherit;background:#fff"></select>
-          </label>
-          <button class="btn btn-primary" onclick="rgVisRegnskab()">Vis regnskab</button>
-          <button class="btn btn-secondary" onclick="document.getElementById('rg-fil').click()">Upload kontoudtog (CSV)</button>
-          <input type="file" id="rg-fil" accept=".csv,.txt" style="display:none" onchange="rgUpload(event)">
-          <button class="btn btn-secondary" onclick="rgKoerRegler()">Kør kategorireglerne igen</button>
-          <button class="btn btn-secondary" onclick="rgTilfoej()">Tilføj bilag uden bankpost</button>
-          <button class="btn btn-secondary" onclick="rgEksport()">Hent posteringer (CSV)</button>
-          <button class="btn btn-secondary" onclick="rgKontUpload()">Afstem kontingent (MobilePay-CSV)</button>
-          <button class="btn btn-secondary" onclick="rgKontVis()">Se kontingent-afstemning</button>
-          <button class="btn btn-secondary" onclick="rgHentRevisorPDF()">Hent revisor-PDF</button>
-          <button class="btn btn-secondary" onclick="rgMedlemsliste()">Hent medlemsliste (CSV)</button>
-          <input type="file" id="rg-bilagfil" accept="image/*,.pdf" style="display:none" onchange="rgBilagValgt(event)">
-        </div>
-        <div style="font-size:0.8rem;color:var(--muted);margin-top:0.7rem">Upload banens CSV-fil fra Danske Bank. Linjer, der allerede er hentet, springes over, så du trygt kan uploade en ny fil med de nyeste linjer. Nye år: upload bare det nye års kontoudtog.</div>
+      <div class="card" style="padding:0.9rem 1.25rem">
+        <label style="font-size:0.85rem;color:var(--muted)">Regnskabsår
+          <select id="rg-aar" onchange="rgVisAar(this.value)" style="margin-left:0.4rem;padding:0.45rem 0.7rem;border:1px solid #D5DEE7;border-radius:10px;font-family:inherit;background:#fff"></select>
+        </label>
+        <span style="font-size:0.8rem;color:var(--muted);margin-left:0.8rem">Arbejd dig igennem trinene nedenfor fra venstre mod højre.</span>
+        <input type="file" id="rg-fil" accept=".csv,.txt" style="display:none" onchange="rgUpload(event)">
+        <input type="file" id="rg-bilagfil" accept="image/*,.pdf" style="display:none" onchange="rgBilagValgt(event)">
       </div>
 
       <div class="card" id="rg-trin"></div>
@@ -2129,6 +2118,7 @@ function rgMangler(x) { return !x.kategori || x.kategori === RG_UAFKLARET; }
 function rgRender() {
   const alle = rgAarRows();
   document.getElementById('rg-trin').innerHTML = rgTrinHTML(alle);
+  if (!window.rgGodkLoaded) { window.rgGodkLoaded = 1; rgHentGodkendt().then(() => { const el = document.getElementById('rg-trin'); if (el) el.innerHTML = rgTrinHTML(rgAarRows()); }); }
   (function () {
     const mk = alle.filter(rgMangler).length, mn = alle.filter(x => !x.bilagsnr).length, mkv = alle.filter(rgMangKvit).length;
     const dele = [];
@@ -2809,7 +2799,7 @@ async function rgKontBehandl(fil) {
     rgKontVis();
   } catch (e) { rgMeld('Kunne ikke afstemme: ' + e.message, 'fejl'); }
 }
-function rgKontLuk() { const m = document.getElementById('kont-modal'); if (m) m.style.display = 'none'; window.rgKontAaben = false; }
+function rgKontLuk() { const m = document.getElementById('kont-modal'); if (m) m.style.display = 'none'; window.rgKontAaben = false; try { const t = document.getElementById('rg-trin'); if (t) t.innerHTML = rgTrinHTML(rgAarRows()); } catch (e) {} }
 function rgKontNavnSet(id, v) { const m = rgKontManuel(rgAar); m[id] = v; try { localStorage.setItem('glud_kontman_' + rgAar, JSON.stringify(m)); } catch (e) {} }
 function rgKontVis() {
   const k = window.rgKont && window.rgKont.aar === rgAar ? window.rgKont : (window.rgKont = rgKontHent(rgAar));
@@ -2846,19 +2836,74 @@ function rgTrinHTML(alle) {
   const mKat = alle.filter(rgMangler).length;
   const mNr = alle.filter(x => !x.bilagsnr).length;
   const mKvit = alle.filter(rgMangKvit).length;
+  // kontingent-afstemning
+  let kont = null; try { kont = (window.rgKont && window.rgKont.aar === rgAar) ? window.rgKont : rgKontHent(rgAar); } catch (e) {}
+  let kontOk = false, kontTxt = 'Ikke afstemt endnu. Upload MobilePay-CSV.';
+  if (kont && kont.grupper && kont.grupper.length) {
+    const yr = g => Number((String(g.udbDato || '').match(/(\d{4})/) || [])[1] || 0);
+    const afv = kont.grupper.filter(g => g.bank && Math.abs(g.bank.beloeb - g.sum) >= 0.005).length;
+    const uden = kont.grupper.filter(g => !g.bank && yr(g) && yr(g) <= rgAar).length;
+    const stem = kont.grupper.filter(g => g.bank && Math.abs(g.bank.beloeb - g.sum) < 0.005).length;
+    kontOk = !afv && !uden;
+    kontTxt = kontOk ? stem + ' udbetalinger stemmer med banken' : (afv ? afv + ' afviger fra banken. ' : '') + (uden ? uden + ' uden bankpost.' : '');
+  }
+  const god = (window.rgGodkendtMap || {})[String(rgAar)];
+  const klar = alle.length > 0 && !mKat && !mNr && !mKvit;
+  const B = (tekst, fn, primaer, titel) => `<button class="btn btn-sm ${primaer ? 'btn-primary' : 'btn-secondary'}" ${titel ? 'title="' + titel + '" ' : ''}onclick="${fn}">${tekst}</button>`;
   const trin = [
-    { t: 'Kontoudtog', ok: alle.length > 0 && stemmer, s: alle.length ? diffTxt : 'Upload kontoudtog (CSV)' },
-    { t: 'Kategorier', ok: alle.length > 0 && mKat === 0, s: mKat ? mKat + ' mangler' : 'Alle kategoriseret' },
-    { t: 'Bilagsnumre', ok: alle.length > 0 && mNr === 0, s: mNr ? mNr + ' mangler' : 'Alle har nr.' },
-    { t: 'Kvitteringer', ok: alle.length > 0 && mKvit === 0, s: mKvit ? mKvit + ' mangler' : 'Alle uploadet' },
-    { t: 'Regnskab', ok: alle.length > 0 && !mKat && !mNr && !mKvit, s: (!mKat && !mNr && !mKvit && alle.length) ? 'Klar – tryk for at se' : 'Kladde – tryk for at se' },
-    { t: 'Revisor', ok: false, s: 'Tryk for at hente PDF' }
+    { t: 'Kontoudtog', ok: alle.length > 0 && stemmer, s: alle.length ? diffTxt : 'Ingen linjer endnu',
+      h: 'Upload CSV fra Danske Bank. Linjer, der allerede er hentet, springes over.',
+      b: B('Upload kontoudtog (CSV)', "document.getElementById('rg-fil').click()", !alle.length) },
+    { t: 'Kategorier', ok: alle.length > 0 && mKat === 0, s: mKat ? mKat + ' mangler' : 'Alle kategoriseret',
+      h: 'Vælges automatisk. Ret selv i tabellen nedenfor.',
+      b: B('Kør reglerne igen', 'rgKoerRegler()', false, 'Foreslår nye kategorier til linjer ud fra reglerne. Du får en oversigt og skal godkende, før noget ændres.') },
+    { t: 'Bilagsnumre', ok: alle.length > 0 && mNr === 0, s: mNr ? mNr + ' mangler' : 'Alle har nr.', h: 'Tildeles automatisk ved upload.', b: '' },
+    { t: 'Kvitteringer', ok: alle.length > 0 && mKvit === 0, s: mKvit ? mKvit + ' mangler' : 'Alle uploadet',
+      h: 'Upload på hver linje i tabellen nedenfor.',
+      b: B('Tilføj bilag uden bankpost', 'rgTilfoej()', false, 'Fx udlæg, der er betalt privat af et bestyrelsesmedlem') },
+    { t: 'Kontingent', ok: kontOk, s: kontTxt,
+      h: 'Afstem MobilePay-udbetalinger med medlemmer og bank.',
+      b: B('Afstem (MobilePay-CSV)', 'rgKontUpload()', !kontOk) + B('Se afstemning', 'rgKontVis()', false) },
+    { t: 'Regnskab', ok: klar, s: klar ? 'Klar til at se' : 'Kladde',
+      h: 'Regnskabet som bestyrelsen og medlemmerne ser det.',
+      b: B('Vis regnskab', 'rgVisRegnskab()', klar && kontOk) },
+    { t: 'Revisor', ok: !!god, s: god ? 'Godkendt af revisorerne ' + god : 'Afventer revisorernes underskrift',
+      h: god ? '' : 'Hent PDF, få den underskrevet, og tryk så på "Godkendt".',
+      b: B('Hent revisor-PDF', 'rgHentRevisorPDF()', klar && kontOk && !god) + (god ? B('Fortryd godkendelse', 'rgMarkerGodkendt()', false) : B('✔ Revisorerne har godkendt', 'rgMarkerGodkendt()', false)) }
   ];
-  return '<div class="card-title">Fra kontoudtog til regnskab</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem">' +
-    trin.map((t, i) => `<div ${i === 4 ? 'onclick="rgVisRegnskab()" ' : i === 5 ? 'onclick="rgHentRevisorPDF()" ' : ''}style="${i >= 4 ? 'cursor:pointer;' : ''}border:1px solid ${t.ok ? '#27AE60' : t.grå ? '#D5DEE7' : '#E6A817'};background:${t.ok ? '#EAF7EF' : t.grå ? '#F4F6F8' : '#FFF8E1'};border-radius:10px;padding:0.7rem">
+  return '<div class="card-title">Fra kontoudtog til regnskab</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:0.6rem">' +
+    trin.map((t, i) => `<div style="border:1px solid ${t.ok ? '#27AE60' : '#E6A817'};background:${t.ok ? '#EAF7EF' : '#FFF9E8'};border-radius:10px;padding:0.65rem 0.8rem;display:flex;flex-direction:column;gap:0.25rem">
       <div style="font-size:0.72rem;color:var(--muted)">Trin ${i + 1}</div>
-      <div style="font-weight:700;font-size:0.9rem">${t.ok ? '✓ ' : ''}${t.t}</div>
-      <div style="font-size:0.78rem;color:${t.ok ? '#1E8449' : 'var(--muted)'}">${escH(t.s)}</div></div>`).join('') + '</div>';
+      <div style="font-weight:700;font-size:0.92rem">${t.ok ? '✓ ' : ''}${t.t}</div>
+      <div style="font-size:0.8rem;font-weight:600;color:${t.ok ? '#1E8449' : '#8a6100'}">${escH(t.s)}</div>
+      <div style="font-size:0.75rem;color:var(--muted);min-height:2em">${t.h || ''}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:auto">${t.b}</div></div>`).join('') +
+    `</div><div style="margin-top:0.8rem;font-size:0.8rem;color:var(--muted)">Eksport: <a href="#" onclick="rgEksport();return false" style="color:var(--green)">Hent posteringer (CSV)</a> · <a href="#" onclick="rgMedlemsliste();return false" style="color:var(--green)">Hent medlemsliste (CSV)</a></div>`;
+}
+
+async function rgHentGodkendt() {
+  try {
+    const d = await sheetsGet('Log!A:D'); const m = {};
+    (d.values || []).forEach(r => {
+      const x = /^Regnskab (\d{4}) (godkendt af revisorerne|godkendelse fortrudt)/.exec(String(r[1] || ''));
+      if (x) m[x[1]] = x[2] === 'godkendt af revisorerne' ? (r[2] || String(r[0] || '').slice(0, 10)) : null;
+    });
+    window.rgGodkendtMap = m;
+  } catch (e) {}
+}
+async function rgMarkerGodkendt() {
+  const m = window.rgGodkendtMap || (window.rgGodkendtMap = {}); const har = m[String(rgAar)];
+  let dato = '';
+  if (har) { if (!confirm('Fortryd, at regnskab ' + rgAar + ' er godkendt af revisorerne?')) return; }
+  else {
+    dato = prompt('Har BEGGE revisorer underskrevet regnskab ' + rgAar + '?\nSkriv datoen for godkendelsen (dd.mm.åååå):', new Date().toLocaleDateString('da-DK'));
+    if (!dato) return;
+  }
+  const r = await apiJsonp('regnskabGodkendt', { aar: rgAar, godkendt: !har, dato });
+  if (!r || !r.success) return toast('Kunne ikke gemme: ' + ((r && r.message) || 'intet svar (er Code.gs opdateret?)'), 'error');
+  m[String(rgAar)] = har ? null : dato;
+  document.getElementById('rg-trin').innerHTML = rgTrinHTML(rgAarRows());
+  toast(har ? 'Godkendelsen er fortrudt' : 'Regnskab ' + rgAar + ' er markeret som godkendt af revisorerne');
 }
 
 function rgEksport() {
