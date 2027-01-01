@@ -290,7 +290,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-14</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-15</div>
   </div>
 </div>
 
@@ -321,7 +321,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-14</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-15</div>
     </div>
   </div>
 
@@ -558,7 +558,8 @@ indhold@gludby.dk</textarea>
           <button class="btn btn-secondary" onclick="rgKoerRegler()">Kør kategorireglerne igen</button>
           <button class="btn btn-secondary" onclick="rgTilfoej()">Tilføj bilag uden bankpost</button>
           <button class="btn btn-secondary" onclick="rgEksport()">Hent posteringer (CSV)</button>
-          <button class="btn btn-secondary" onclick="rgMedlemsliste()">Hent medlemsliste til revisor (CSV)</button>
+          <button class="btn btn-secondary" onclick="rgHentRevisorPDF()">Hent revisor-PDF</button>
+          <button class="btn btn-secondary" onclick="rgMedlemsliste()">Hent medlemsliste (CSV)</button>
           <input type="file" id="rg-bilagfil" accept="image/*,.pdf" style="display:none" onchange="rgBilagValgt(event)">
         </div>
         <div style="font-size:0.8rem;color:var(--muted);margin-top:0.7rem">Upload banens CSV-fil fra Danske Bank. Linjer, der allerede er hentet, springes over, så du trygt kan uploade en ny fil med de nyeste linjer. Nye år: upload bare det nye års kontoudtog.</div>
@@ -2330,6 +2331,247 @@ function rgLukRegnskab() {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && window.rgModalAaben) rgLukRegnskab(); });
 
+
+// ── REVISOR-PDF ──────────────────────────────────────────────────
+async function rgLoadPdfLib() {
+  if (window.PDFLib) return;
+  await new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+    s.onload = res; s.onerror = () => rej(new Error('Kunne ikke hente PDF-biblioteket (tjek internetforbindelsen)'));
+    document.head.appendChild(s);
+  });
+}
+function rgB64ToBytes(b64) { const bin = atob(b64); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+function rgSan(s) { return String(s == null ? '' : s).replace(/\u2212/g, '-').replace(/[^\x20-\x7E\u00A0-\u00FF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]/g, '?'); }
+
+function rgRegnskabRaekker(aar) {
+  const t = rgTal(aar); if (!t) return [];
+  const p = rgTal(aar - 1);
+  const v = (o, k) => (o && o.kat[k]) || 0;
+  const sum = (o, keys) => o ? keys.reduce((s, k) => s + v(o, k), 0) : null;
+  const udgKat = RG_KATEGORIER.filter(k => RG_INDT.indexOf(k) === -1 && [RG_PARK, RG_UDEN_RESULTAT, RG_UAFKLARET].indexOf(k) === -1);
+  const f = n => (n === 0 || n == null || isNaN(n)) ? '-' : rgFmt(n);
+  const R = [];
+  const lin = (l, a, b, typ) => R.push({ typ: typ || 'lin', l, a: f(a), b: f(b) });
+  R.push({ typ: 'sek', l: 'Foreningens drift' });
+  R.push({ typ: 'kur', l: 'Indtægter' });
+  RG_INDT.forEach(k => { if (v(t, k) || v(p, k)) lin(k, v(t, k), v(p, k)); });
+  const is = sum(t, RG_INDT), ps = p ? sum(p, RG_INDT) : null; lin('Indtægter i alt', is, ps, 'sum');
+  R.push({ typ: 'kur', l: 'Udgifter' });
+  udgKat.forEach(k => { if (v(t, k) || v(p, k)) lin(k, v(t, k), v(p, k)); });
+  const us = sum(t, udgKat), pus = p ? sum(p, udgKat) : null; lin('Udgifter i alt', us, pus, 'sum');
+  const uafkl = v(t, RG_UAFKLARET);
+  if (uafkl) lin('Uafklarede posteringer', uafkl, 0);
+  lin('Resultat af foreningens drift', is + us + uafkl, p ? ps + pus : null, 'sum');
+  const pn = v(t, RG_PARK), ppn = p ? v(p, RG_PARK) : null;
+  if (pn || ppn) {
+    R.push({ typ: 'sek', l: 'Parkprojektet (afsluttet 2026, indgår ikke i 2027)' });
+    if (!t.fast && (t.parkTilskud || t.parkUdgift)) { lin('Tilskud og fonde modtaget', t.parkTilskud, 0); lin('Udgifter (elektriker, entreprenør m.m.)', t.parkUdgift, 0); }
+    lin('Parkprojektet, netto', pn, ppn, 'sum');
+  }
+  lin('Årets resultat', t.res, p ? p.res : null, 'tot');
+  R.push({ typ: 'sek', l: 'Aktiver' });
+  lin('Danske Bank', t.bankUlt, p && p.bankUlt); lin('Kasse', t.kasseUlt, p && p.kasseUlt);
+  lin('Aktiver i alt', t.bankUlt + t.kasseUlt, p ? p.bankUlt + p.kasseUlt : null, 'sum');
+  R.push({ typ: 'sek', l: 'Passiver' });
+  lin('Egenkapital primo', t.ekPrimo, p && p.ekPrimo); lin('Overført resultat', t.res, p ? p.res : null);
+  lin('Passiver i alt', t.ekUlt, p ? p.ekUlt : null, 'sum');
+  return R;
+}
+
+// Bygger hele PDF'en. hentBilag(row) -> {mime, b64} eller null. betalinger: [{navn,type,dato,beloeb,metode}]
+async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift) {
+  const { PDFDocument, StandardFonts, rgb, PDFName } = window.PDFLib;
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const form = doc.getForm();
+  const W = 595.28, H = 841.89, M = 40;
+  const sort_ = (a, b) => { const k = x => { const m = /^([IU])(\d+)$/.exec(x.bilagsnr || ''); return m ? (m[1] === 'I' ? 0 : 1e6) + parseInt(m[2], 10) : 2e6; }; return k(a) - k(b); };
+  const alle = rgRowsFor(aar);
+  const indt = alle.filter(x => Number(x.beloeb) > 0).sort(sort_), udg = alle.filter(x => Number(x.beloeb) <= 0).sort(sort_);
+  const sortNr = indt.concat(udg);
+  const rod = rgb(0.75, 0.22, 0.17), bla = rgb(0.16, 0.39, 0.55), sort0 = rgb(0.11, 0.17, 0.21), graa = rgb(0.4, 0.45, 0.5);
+  const links = [];
+  let page = null, y = 0, cbN = 0;
+  const bredde = (t, s, f) => (f || font).widthOfTextAtSize(rgSan(t), s);
+  const kort = (t, maxW, s, f) => { t = rgSan(t); if (bredde(t, s, f) <= maxW) return t; while (t.length > 1 && bredde(t + '...', s, f) > maxW) t = t.slice(0, -1); return t + '...'; };
+  const tekst = (t, x, yy, s, o) => { o = o || {}; const fo = o.bold ? bold : font; const tt = rgSan(t); const xx = o.right ? x - bredde(tt, s, fo) : o.center ? x - bredde(tt, s, fo) / 2 : x; page.drawText(tt, { x: xx, y: yy, size: s, font: fo, color: o.color || sort0 }); };
+  const linje = (yy, x1, x2, tyk) => page.drawLine({ start: { x: x1 || M, y: yy }, end: { x: x2 || W - M, y: yy }, thickness: tyk || 0.6, color: sort0 });
+  const nySide = (undertitel) => {
+    page = doc.addPage([W, H]); y = H - M;
+    tekst('GLUD OG OMEGNS BORGERFORENING', M, y, 8, { bold: true, color: bla });
+    tekst(undertitel, W - M, y, 8, { right: true, color: graa });
+    if (udest) tekst('KLADDE', W / 2, y, 9, { center: true, bold: true, color: rod });
+    y -= 24;
+  };
+  const gulSkilt = (pg, nr, under) => {
+    const [pw, ph] = [pg.getWidth(), pg.getHeight()];
+    const bw = 150, bh = 46, bx = pw - bw - 24, by = ph - bh - 24;
+    pg.drawRectangle({ x: bx, y: by, width: bw, height: bh, color: rgb(1, 0.85, 0), borderColor: rgb(0, 0, 0), borderWidth: 1.2 });
+    const n = rgSan(nr); const s = bold.widthOfTextAtSize(n, 24) > bw - 12 ? 15 : 24;
+    pg.drawText(n, { x: bx + bw / 2 - bold.widthOfTextAtSize(n, s) / 2, y: by + 22, size: s, font: bold, color: rgb(0, 0, 0) });
+    if (under) { const u = kort(under, bw - 10, 7); pg.drawText(u, { x: bx + bw / 2 - font.widthOfTextAtSize(u, 7) / 2, y: by + 8, size: 7, font, color: rgb(0.2, 0.2, 0.2) }); }
+    return { x: bx, y: by, w: bw, h: bh };
+  };
+
+  // 1. Regnskab
+  nySide('Regnskab ' + aar);
+  tekst('Regnskab ' + aar, W / 2, y, 18, { center: true, bold: true }); y -= 26;
+  if (udest) { page.drawRectangle({ x: M, y: y - 26, width: W - 2 * M, height: 30, color: rgb(0.99, 0.93, 0.92), borderColor: rod, borderWidth: 1 }); tekst('KLADDE - regnskabet er ikke endeligt udfyldt.', M + 8, y - 8, 9, { bold: true, color: rod }); tekst(kort(udest, W - 2 * M - 16, 8), M + 8, y - 20, 8, { color: rod }); y -= 40; }
+  tekst(String(aar), 430, y, 9, { right: true, bold: true }); tekst(String(aar - 1), 520, y, 9, { right: true, bold: true, color: graa }); y -= 6; linje(y); y -= 13;
+  rgRegnskabRaekker(aar).forEach(r => {
+    if (r.typ === 'sek') { y -= 5; tekst(r.l, M, y, 9.5, { bold: true, color: bla }); y -= 13; return; }
+    if (r.typ === 'kur') { tekst(r.l, M, y, 9, { color: graa }); y -= 13; return; }
+    const fed = r.typ === 'sum' || r.typ === 'tot';
+    if (fed) linje(y + 10, M, W - M, r.typ === 'tot' ? 1.1 : 0.5);
+    tekst(r.l, M + (fed ? 0 : 10), y, r.typ === 'tot' ? 10.5 : 9, { bold: fed });
+    tekst(r.a, 430, y, r.typ === 'tot' ? 10.5 : 9, { right: true, bold: fed }); tekst(r.b, 520, y, 9, { right: true, color: graa });
+    y -= r.typ === 'tot' ? 16 : 13;
+  });
+  const startListe = doc.getPageCount();
+
+  // 2. Posteringsliste
+  const kolX = { boks: M, nr: M + 16, dato: M + 58, txt: M + 108, kat: M + 318, bel: W - M };
+  let listeStart = null, antalListeSider = 0;
+  const listeSide = (titel) => { nySide('Posteringsliste ' + aar); if (!listeStart) listeStart = page; antalListeSider++;
+    if (titel) { tekst(titel, M, y, 11, { bold: true }); tekst('Rødt bilagsnr. = kvittering mangler', W - M, y, 7, { right: true, color: rod }); y -= 16; }
+    tekst('OK', kolX.boks - 1, y, 7, { color: graa }); tekst('Bilag', kolX.nr, y, 7, { color: graa }); tekst('Dato', kolX.dato, y, 7, { color: graa });
+    tekst('Tekst', kolX.txt, y, 7, { color: graa }); tekst('Kategori', kolX.kat, y, 7, { color: graa }); tekst('Beløb', kolX.bel, y, 7, { right: true, color: graa });
+    y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
+  const afkryds = (yy) => { const cb = form.createCheckBox('k' + (++cbN)); cb.addToPage(page, { x: kolX.boks, y: yy - 2, width: 9, height: 9, borderWidth: 0.8, borderColor: sort0 }); };
+  const sektion = (titel, rows) => {
+    listeSide(titel); let sumS = 0;
+    rows.forEach(x => {
+      if (y < M + 20) listeSide(titel + ' (fortsat)');
+      const b = Number(x.beloeb); sumS += b;
+      afkryds(y);
+      const kontingent = x.kategori === 'Kontingent' || x.kategori === 'Erhvervsabonnement';
+      const har = !!x.bilagUrl;
+      const mangKvit = rgKraeverKvit(x) && !har;
+      tekst(x.bilagsnr || '?', kolX.nr, y, 8, { bold: true, color: mangKvit ? rod : (har || kontingent) ? bla : sort0 });
+      if (har || kontingent) links.push({ page, rect: [kolX.nr - 1, y - 2, kolX.nr + 36, y + 9], mal: kontingent && !har ? 'KONT' : x.bilagsnr });
+      tekst(x.dato.split('-').reverse().join('.'), kolX.dato, y, 8);
+      tekst(kort(x.tekst, 205, 8), kolX.txt, y, 8);
+      tekst(kort(x.kategori || '', 100, 7.5), kolX.kat, y, 7.5, { color: graa });
+      tekst(rgFmt(b), kolX.bel, y, 8, { right: true });
+      y -= 14;
+    });
+    if (y < M + 30) listeSide(titel + ' (fortsat)');
+    linje(y + 9, M, W - M, 0.6); tekst('Sum ' + titel.toLowerCase(), kolX.txt, y - 3, 9, { bold: true }); tekst(rgFmt(sumS), kolX.bel, y - 3, 9, { right: true, bold: true }); y -= 16;
+  };
+  sektion('Indtægter', indt);
+  sektion('Udgifter', udg);
+
+  // Afstemning mod regnskabet
+  listeSide('Afstemning: sum pr. kategori (svarer til linjerne i regnskabet)');
+  const sumPrKat = {}; alle.forEach(x => { const k = x.kategori || RG_UAFKLARET; (sumPrKat[k] = sumPrKat[k] || { n: 0, s: 0 }); sumPrKat[k].n++; sumPrKat[k].s += Number(x.beloeb); });
+  Object.keys(sumPrKat).sort((a, b) => RG_KATEGORIER.indexOf(a) - RG_KATEGORIER.indexOf(b)).forEach(k => {
+    if (y < M + 40) listeSide('Afstemning (fortsat)');
+    afkryds(y); tekst(k, kolX.nr, y, 8.5); tekst(sumPrKat[k].n + ' posteringer', kolX.kat, y, 8, { color: graa }); tekst(rgFmt(sumPrKat[k].s), kolX.bel, y, 8.5, { right: true }); y -= 14;
+  });
+  const t = rgTal(aar);
+  y -= 6; linje(y + 9); tekst('Årets resultat (uden kasseflytning)', kolX.nr, y - 3, 9, { bold: true }); tekst(rgFmt(t.res), kolX.bel, y - 3, 9, { right: true, bold: true }); y -= 24;
+  if (y < M + 150) listeSide('');
+  tekst('Bankbeholdning ultimo', M, y, 9, { bold: true }); tekst(rgFmt(t.bankUlt), W - M, y, 9, { right: true }); y -= 14;
+  tekst('Kassebeholdning primo ' + rgFmt(t.kassePrimo || 0) + ', ultimo', M, y, 9, { bold: true }); tekst(rgFmt(t.kasseUlt), W - M, y, 9, { right: true }); y -= 13;
+  tekst('Kassen (kontanter) er sat ind på bankkontoen i løbet af året og indgår derfor ikke i resultatet.', M, y, 7.5, { color: graa }); y -= 40;
+  linje(y, M, M + 200); linje(y, W - M - 200, W - M);
+  tekst('Gennemgået og godkendt', M, y - 11, 8, { color: graa }); tekst('Revisor', W - M - 200, y - 11, 8, { color: graa });
+  tekst('Dato / underskrift', M, y - 21, 7, { color: graa }); tekst('Dato / underskrift', W - M - 200, y - 21, 7, { color: graa });
+
+  // 3. Bilag
+  const bilagSider = {}; const mangler = [];
+  const medBilag = sortNr.filter(x => x.bilagUrl);
+  for (let i = 0; i < medBilag.length; i++) {
+    const x = medBilag[i];
+    if (fremdrift) fremdrift('Henter bilag ' + (i + 1) + ' af ' + medBilag.length + ' (' + x.bilagsnr + ')…');
+    let res = null, fejl = '';
+    try { res = await hentBilag(x); } catch (e) { fejl = e.message; }
+    let foerste = null;
+    try {
+      if (res && /pdf/i.test(res.mime)) {
+        const src = await PDFDocument.load(rgB64ToBytes(res.b64), { ignoreEncryption: true });
+        const pgs = await doc.copyPages(src, src.getPageIndices()); pgs.forEach(pg => doc.addPage(pg)); foerste = pgs[0];
+      } else if (res && /image\/(jpe?g|png)/i.test(res.mime)) {
+        const bytes = rgB64ToBytes(res.b64); const img = /png/i.test(res.mime) ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+        const pg = doc.addPage([W, H]); const sc = Math.min((W - 2 * M) / img.width, (H - 130) / img.height, 1.2);
+        pg.drawImage(img, { x: (W - img.width * sc) / 2, y: H - 90 - img.height * sc, width: img.width * sc, height: img.height * sc }); foerste = pg;
+      } else if (res) { fejl = 'Ukendt filtype (' + res.mime + ')'; }
+    } catch (e) { fejl = 'Kunne ikke indlejres: ' + e.message; foerste = null; }
+    if (!foerste) {
+      foerste = doc.addPage([W, H]);
+      foerste.drawText('Bilaget kunne ikke lægges ind i PDF-filen.', { x: M, y: H - 140, size: 13, font: bold, color: rod });
+      foerste.drawText(rgSan('Find det i Google Drev i mappen "Borgerforeningen bilag", filnavn starter med ' + x.bilagsnr + '.'), { x: M, y: H - 162, size: 10, font });
+      if (fejl) foerste.drawText(kort(fejl, W - 2 * M, 8), { x: M, y: H - 180, size: 8, font, color: graa });
+      mangler.push(x.bilagsnr);
+    }
+    const sk = gulSkilt(foerste, x.bilagsnr, x.dato.split('-').reverse().join('.') + '  ' + rgFmt(x.beloeb) + ' kr.');
+    links.push({ page: foerste, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' });
+    bilagSider[x.bilagsnr] = foerste;
+  }
+
+  // 4. Kontingentliste (fælles bilag)
+  let kontSide = null;
+  if (betalinger && betalinger.length) {
+    nySide('Kontingentbetalinger ' + aar); kontSide = page;
+    const sk = gulSkilt(page, 'KONTINGENT', 'Fælles bilag til alle kontingentlinjer');
+    links.push({ page, rect: [sk.x, sk.y, sk.x + sk.w, sk.y + sk.h], mal: 'LISTE' });
+    y -= 40; tekst('Medlemmer, der har betalt for ' + aar, M, y, 12, { bold: true }); y -= 20;
+    const kap = () => { tekst('Navn', M, y, 7, { color: graa }); tekst('Type', M + 230, y, 7, { color: graa }); tekst('Betalt', M + 290, y, 7, { color: graa }); tekst('Måde', M + 350, y, 7, { color: graa }); tekst('Beløb', W - M, y, 7, { right: true, color: graa }); y -= 4; linje(y, M, W - M, 0.4); y -= 11; };
+    kap(); let sumB = 0;
+    betalinger.forEach(b => {
+      if (y < M + 20) { nySide('Kontingentbetalinger ' + aar + ' (fortsat)'); kap(); }
+      tekst(kort(b.navn, 225, 8), M, y, 8); tekst(b.type || '', M + 230, y, 8); tekst(b.dato || '', M + 290, y, 8); tekst(kort(b.metode || '', 90, 8), M + 350, y, 8); tekst(rgFmt(b.beloeb), W - M, y, 8, { right: true });
+      sumB += b.beloeb; y -= 12;
+    });
+    if (y < M + 70) { nySide('Kontingentbetalinger ' + aar + ' (fortsat)'); }
+    linje(y + 8); y -= 4;
+    const kontBank = (t.kat['Kontingent'] || 0) + (t.kat['Erhvervsabonnement'] || 0);
+    tekst(betalinger.length + ' betalinger i medlemsregisteret', M, y, 9, { bold: true }); tekst(rgFmt(sumB), W - M, y, 9, { right: true, bold: true }); y -= 14;
+    tekst('Kontingentindtægt i regnskabet (ifølge banken)', M, y, 9); tekst(rgFmt(kontBank), W - M, y, 9, { right: true }); y -= 14;
+    tekst('Forskel', M, y, 9, { bold: true }); tekst(rgFmt(Math.round((kontBank - sumB) * 100) / 100), W - M, y, 9, { right: true, bold: true }); y -= 16;
+    tekst('Forskellen skyldes typisk betalinger, der er modtaget i et andet år end registreret, og at Vipps MobilePay udbetaler samlet.', M, y, 7.5, { color: graa });
+  }
+
+  // 5. Links
+  const ctx = doc.context;
+  const mal = { LISTE: listeStart, KONT: kontSide };
+  links.forEach(l => {
+    const mp = l.mal === 'LISTE' || l.mal === 'KONT' ? mal[l.mal] : bilagSider[l.mal];
+    if (!mp) return;
+    const ref = ctx.register(ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: l.rect, Border: [0, 0, 0], Dest: [mp.ref, 'XYZ', null, null, null] }));
+    const ex = l.page.node.Annots();
+    if (ex) ex.push(ref); else l.page.node.set(PDFName.of('Annots'), ctx.obj([ref]));
+  });
+  doc.setTitle((udest ? 'KLADDE ' : '') + 'Revisorpakke Regnskab ' + aar + ' - Glud Borgerforening');
+  const bytes = await doc.save();
+  return { bytes, antalBilag: medBilag.length, mangler, antalSider: doc.getPageCount() };
+}
+
+async function rgHentRevisorPDF() {
+  try {
+    if (!rgAarRows().length) return rgMeld('Ingen posteringer at lave PDF af', 'fejl');
+    rgMeld('Forbereder revisor-PDF…', 'info');
+    await rgLoadPdfLib();
+    const b = await sheetsGet('Betalinger!A:I');
+    const hd = (b.values && b.values[0]) || [];
+    const mm = {}; (allMembers || []).forEach(m => mm[m.id] = m);
+    const betal = (b.values || []).slice(1).map(r => { const o = {}; hd.forEach((k, i) => o[k] = r[i] || ''); return o; })
+      .filter(o => String(o.aar) === String(rgAar) && !isNaN(rgParseTal(o.beloeb)))
+      .map(o => { const m = mm[o.medlemsId] || {}; return { navn: ([m.fornavn, m.efternavn].filter(Boolean).join(' ') + (m.navn2Fornavn ? ' og ' + m.navn2Fornavn : '') + (m.virksomhed ? ' (' + m.virksomhed + ')' : '')).trim() || '(ukendt medlem)', type: m.type === 'erhverv' ? 'Erhverv' : 'Husstand', dato: o.dato, beloeb: rgParseTal(o.beloeb), metode: o.metode }; })
+      .sort((a, c) => String(a.dato).split('.').reverse().join('').localeCompare(String(c.dato).split('.').reverse().join('')));
+    const hentBilag = async x => { const r = await apiJsonp('getBilagFil', { id: x.id }); if (!r || !r.success) throw new Error((r && r.message) || 'Ingen svar'); return r; };
+    const res = await rgByggRevisorPDF(rgAar, window.rgUdest || '', hentBilag, betal, t => rgMeld(t, 'info'));
+    const blob = new Blob([res.bytes], { type: 'application/pdf' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (window.rgUdest ? 'KLADDE ' : '') + 'Revisorpakke Regnskab ' + rgAar + ' - Glud Borgerforening.pdf';
+    document.body.appendChild(a); a.click(); a.remove();
+    rgMeld('Revisor-PDF klar: ' + res.antalSider + ' sider, ' + res.antalBilag + ' bilag' + (res.mangler.length ? '. Kunne ikke lægges ind: ' + res.mangler.join(', ') : '') + '.', res.mangler.length ? 'fejl' : 'ok');
+  } catch (e) { rgMeld('Kunne ikke lave revisor-PDF: ' + e.message, 'fejl'); }
+}
+
 function rgTrinHTML(alle) {
   const bank = alle.filter(rgErBank);
   let stemmer = false, diffTxt = '';
@@ -2348,10 +2590,10 @@ function rgTrinHTML(alle) {
     { t: 'Bilagsnumre', ok: alle.length > 0 && mNr === 0, s: mNr ? mNr + ' mangler' : 'Alle har nr.' },
     { t: 'Kvitteringer', ok: alle.length > 0 && mKvit === 0, s: mKvit ? mKvit + ' mangler' : 'Alle uploadet' },
     { t: 'Regnskab', ok: alle.length > 0 && !mKat && !mNr && !mKvit, s: (!mKat && !mNr && !mKvit && alle.length) ? 'Klar – tryk for at se' : 'Kladde – tryk for at se' },
-    { t: 'Revisor', ok: false, s: 'Kommer', grå: true }
+    { t: 'Revisor', ok: false, s: 'Tryk for at hente PDF' }
   ];
   return '<div class="card-title">Fra kontoudtog til regnskab</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0.6rem">' +
-    trin.map((t, i) => `<div ${i === 4 ? 'onclick="rgVisRegnskab()" ' : ''}style="${i === 4 ? 'cursor:pointer;' : ''}border:1px solid ${t.ok ? '#27AE60' : t.grå ? '#D5DEE7' : '#E6A817'};background:${t.ok ? '#EAF7EF' : t.grå ? '#F4F6F8' : '#FFF8E1'};border-radius:10px;padding:0.7rem">
+    trin.map((t, i) => `<div ${i === 4 ? 'onclick="rgVisRegnskab()" ' : i === 5 ? 'onclick="rgHentRevisorPDF()" ' : ''}style="${i >= 4 ? 'cursor:pointer;' : ''}border:1px solid ${t.ok ? '#27AE60' : t.grå ? '#D5DEE7' : '#E6A817'};background:${t.ok ? '#EAF7EF' : t.grå ? '#F4F6F8' : '#FFF8E1'};border-radius:10px;padding:0.7rem">
       <div style="font-size:0.72rem;color:var(--muted)">Trin ${i + 1}</div>
       <div style="font-weight:700;font-size:0.9rem">${t.ok ? '✓ ' : ''}${t.t}</div>
       <div style="font-size:0.78rem;color:${t.ok ? '#1E8449' : 'var(--muted)'}">${escH(t.s)}</div></div>`).join('') + '</div>';
