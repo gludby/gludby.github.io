@@ -283,7 +283,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-4</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-5</div>
   </div>
 </div>
 
@@ -314,7 +314,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-4</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-5</div>
     </div>
   </div>
 
@@ -557,6 +557,7 @@ indhold@gludby.dk</textarea>
       </div>
 
       <div class="card" id="rg-trin"></div>
+      <div id="rg-meld" style="display:none;margin:0 0 1rem;padding:0.8rem 1rem;border-radius:10px;font-size:0.88rem"></div>
 
       <div class="stats-grid" id="rg-stats"></div>
 
@@ -2084,10 +2085,10 @@ function rgRender() {
       <td><select onchange="rgRet('${x.id}','kategori',this.value)" style="padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem;max-width:200px">${optHTML(kat)}</select></td>
       <td><input type="text" value="${escH(x.bilagsnr)}" onchange="rgRet('${x.id}','bilagsnr',this.value.trim())" style="width:92px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
       <td style="white-space:nowrap;font-size:0.8rem">${x.bilagUrl
-        ? `<a href="${escH(x.bilagUrl)}" target="_blank" rel="noopener" style="color:#1E8449;font-weight:700">✓ Kvittering</a><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">skift</a>`
+        ? `<a href="${escH(x.bilagUrl)}" target="_blank" rel="noopener" style="color:#1E8449;font-weight:700">✓ Åbn kvittering</a><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">udskift</a>`
         : rgKraeverKvit(x)
-          ? `<a href="#" onclick="rgBilagKnap('${x.id}');return false" style="color:#C0392B;font-weight:700">✗ Mangler – upload</a>`
-          : `<span style="color:var(--muted)">Ikke krævet</span><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">upload alligevel</a>`}</td>
+          ? `<a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-weight:600">＋ Tilføj kvittering</a>`
+          : `<span style="color:var(--muted)">Behøves ikke</span><br><a href="#" onclick="rgBilagKnap('${x.id}');return false" style="font-size:0.72rem">tilføj alligevel</a>`}</td>
       <td><input type="text" value="${escH(x.noter)}" onchange="rgRet('${x.id}','noter',this.value)" style="width:170px;padding:0.35rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit;font-size:0.8rem"></td>
     </tr>`;
   }).join('');
@@ -2207,6 +2208,13 @@ function rgTilfoej() {
   });
 }
 
+function rgMeld(tekst, type) {
+  const el = document.getElementById('rg-meld');
+  if (!el) return;
+  const farve = { ok: ['#EAF7EF', '#1E8449'], fejl: ['#FDECEA', '#C0392B'], info: ['#EAF2FA', '#28648C'] }[type] || ['#EAF2FA', '#28648C'];
+  el.style.display = 'block'; el.style.background = farve[0]; el.style.color = farve[1];
+  el.textContent = tekst;
+}
 let rgBilagId = null;
 function rgBilagKnap(id) { rgBilagId = id; document.getElementById('rg-bilagfil').click(); }
 
@@ -2246,19 +2254,27 @@ async function rgBilagValgt(ev) {
       if (!y0 || !y0.bilagsnr) throw new Error('Kunne ikke tildele bilagsnummer');
       x.bilagsnr = y0.bilagsnr;
     }
-    toast('Uploader bilag ' + x.bilagsnr + '…');
+    rgMeld('Uploader kvittering til ' + x.bilagsnr + '…', 'info');
     const f = await rgKomprimer(fil);
-    fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'uploadBilag', key: adminKey(), id, filnavn: f.navn, mime: f.mime, b64: f.b64 }) }).catch(() => {});
+    const legeme = JSON.stringify({ action: 'uploadBilag', key: adminKey(), id, filnavn: f.navn, mime: f.mime, b64: f.b64 });
+    let svar = null;
+    try {
+      const resp = await fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: legeme });
+      svar = await resp.json();
+    } catch (netfejl) {
+      // browseren måtte ikke læse svaret: send i stedet blindt og tjek bagefter
+      fetch(CONFIG.APPS_SCRIPT_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: legeme }).catch(() => {});
+    }
+    if (svar && !svar.success) throw new Error('Serveren svarede: ' + (svar.message || 'ukendt fejl'));
     const gammel = x.bilagUrl || '';
     for (let i = 0; i < 8; i++) {
-      await new Promise(r => setTimeout(r, 2500));
       await loadRegnskab(true);
       const y = rgRows.find(r => r.id === id);
-      if (y && y.bilagUrl && y.bilagUrl !== gammel) return toast('Bilag ' + y.bilagsnr + ' gemt i Google Drive');
+      if (y && y.bilagUrl && y.bilagUrl !== gammel) return rgMeld('Kvittering gemt i Google Drive som ' + y.bilagsnr, 'ok');
+      await new Promise(r => setTimeout(r, 2500));
     }
-    toast('Bilaget blev ikke bekræftet. Er Drive-tilladelsen givet (kør godkendDrive i Apps Script)?', 'error');
-  } catch (e) { toast('Fejl: ' + e.message, 'error'); }
+    throw new Error('Serveren bekræftede ikke uploaden. Tjek fanen Historik, og i Apps Script under "Kørsler" for en fejl.');
+  } catch (e) { rgMeld('Upload mislykkedes: ' + e.message, 'fejl'); }
 }
 
 async function rgMedlemsliste() {
