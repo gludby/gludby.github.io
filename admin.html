@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
 <style>
+  #members-tbody.hist td:last-child > * { display: none; }
 :root {
   --green:      #28648C;
   --green-mid:  #1E5070;
@@ -290,7 +291,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-20</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-21</div>
   </div>
 </div>
 
@@ -321,7 +322,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-20</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-21</div>
     </div>
   </div>
 
@@ -332,6 +333,12 @@ td:nth-child(3){white-space:nowrap}
     <div class="page active" id="page-overblik">
       <div class="page-title">Overblik</div>
       <div class="page-sub" id="overblik-year">Kontingentår 2026</div>
+      <div style="margin:0.5rem 0 0.9rem;display:flex;gap:0.6rem;align-items:center;flex-wrap:wrap">
+        <label style="font-size:0.85rem;color:var(--muted)">Vis kontingentår:</label>
+        <select id="aar-over" onchange="setVisAar(this.value)" style="padding:0.4rem 0.6rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit"></select>
+        <button class="btn btn-secondary" id="nyt-aar-knap" onclick="startNytAar()">Start nyt kontingentår</button>
+      </div>
+      <div id="hist-banner-over" style="display:none;background:#FFF8E1;border:1px solid #E6D08A;border-radius:10px;padding:0.6rem 0.9rem;margin-bottom:0.9rem;font-size:0.87rem"></div>
 
       <div class="stats-grid">
         <div class="stat-card">
@@ -413,6 +420,7 @@ td:nth-child(3){white-space:nowrap}
           <input type="text" id="search-input" placeholder="Søg navn, adresse, tlf, mail…" oninput="filterMembers();toggleClearBtn()" style="padding-right:2rem">
           <button id="search-clear" onclick="clearSearch()" style="display:none;position:absolute;right:6px;background:none;border:none;cursor:pointer;font-size:1rem;color:var(--muted);line-height:1;padding:2px">✕</button>
         </div>
+        <select id="aar-med" onchange="setVisAar(this.value)" title="Kontingentår" style="padding:0.45rem 0.6rem;border:1px solid #D5DEE7;border-radius:8px;font-family:inherit"></select>
         <button class="filter-btn active" onclick="setFilter('alle',this)">Alle</button>
         <button class="filter-btn" onclick="setFilter('aktiv',this)">Aktive</button>
         <button class="filter-btn" onclick="setFilter('inaktiv',this)">Inaktive</button>
@@ -420,6 +428,7 @@ td:nth-child(3){white-space:nowrap}
         <button class="btn btn-primary" onclick="openModal('ny-medlem')" style="margin-left:auto">➕ Tilføj</button>
       </div>
 
+      <div id="hist-banner" style="display:none;background:#FFF8E1;border:1px solid #E6D08A;border-radius:10px;padding:0.6rem 0.9rem;margin-bottom:0.9rem;font-size:0.87rem"></div>
       <div class="card" style="padding:0">
         <div class="table-wrap">
           <table>
@@ -896,6 +905,7 @@ async function loadAll() {
     
 
     
+    await loadKontingentAar();
     renderOverblik();
     renderMembers();
     updateUdsendelseCounts();
@@ -908,15 +918,65 @@ async function loadAll() {
   }); // end Promise
 }
 
+// ── KONTINGENTÅR (aktivt år, årsvælger, nyt år) ──────────────────
+let aktivtAar = CONFIG.AARSTAL, visAar = CONFIG.AARSTAL, betaltPrAar = {}, visAarValgt = false;
+async function loadKontingentAar() {
+  try { const r = await apiJsonp('getKontingentaar', {}); if (r && r.success && r.aar) aktivtAar = Number(r.aar); } catch (e) {}
+  try {
+    const b = await sheetsGet('Betalinger!A:I'); const hd = (b.values && b.values[0]) || [];
+    const ia = hd.indexOf('aar'), im = hd.indexOf('medlemsId'); betaltPrAar = {};
+    (b.values || []).slice(1).forEach(r => { const y = String(r[ia] || '').trim(); if (y && r[im]) (betaltPrAar[y] = betaltPrAar[y] || {})[r[im]] = 1; });
+  } catch (e) {}
+  if (!visAarValgt) visAar = aktivtAar;
+  fyldAarVaelger();
+}
+function medlemmerTilAar(y) {
+  if (Number(y) === Number(aktivtAar)) return allMembers;
+  const p = betaltPrAar[String(y)] || {};
+  return allMembers.filter(m => !m.oprettet || String(m.oprettet).slice(0, 4) <= String(y)).map(m => {
+    if (p[m.id]) return Object.assign({}, m, { status: 'aktiv' });
+    if (['frameldt', 'udgaaet', 'fraflyttet'].indexOf(m.status) !== -1) return m;
+    return Object.assign({}, m, { status: 'inaktiv' });
+  });
+}
+function fyldAarVaelger() {
+  const ys = {}; Object.keys(betaltPrAar).forEach(y => ys[y] = 1); ys[aktivtAar] = 1; ys[visAar] = 1;
+  const liste = Object.keys(ys).map(Number).sort((a, b) => b - a);
+  ['aar-over', 'aar-med'].forEach(id => { const el = document.getElementById(id); if (!el) return;
+    el.innerHTML = liste.map(y => `<option value="${y}"${y === Number(visAar) ? ' selected' : ''}>${y}${y === Number(aktivtAar) ? ' (aktivt)' : ''}</option>`).join(''); });
+  const k = document.getElementById('nyt-aar-knap'); if (k) k.textContent = 'Start kontingentår ' + (aktivtAar + 1);
+}
+function setVisAar(v) { visAar = Number(v); visAarValgt = true; fyldAarVaelger(); renderOverblik(); renderMembers(); }
+async function startNytAar() {
+  const ny = aktivtAar + 1; const p = betaltPrAar[String(ny)] || {};
+  const flyttes = allMembers.filter(m => m.status === 'aktiv' && !p[m.id]).length;
+  const beholdes = allMembers.filter(m => m.status === 'aktiv' && p[m.id]).length;
+  if (!confirm(`Start kontingentår ${ny}?\n\n• ${flyttes} aktive medlemmer sættes til INAKTIVE (de skal betale for ${ny}).\n• ${beholdes} har allerede betalt for ${ny} og forbliver aktive.\n\nOversigten for ${aktivtAar} bevares og kan altid ses under "Vis kontingentår".\nHandlingen kan ikke fortrydes med ét klik.`)) return;
+  toast('Starter kontingentår ' + ny + '…', 'ok');
+  try {
+    const r = await apiJsonp('nytKontingentaar', { aar: ny });
+    if (!r || !r.success) return toast('Kunne ikke starte nyt år: ' + ((r && r.message) || 'intet svar fra serveren (er Code.gs opdateret?)'), 'error');
+    toast('Kontingentår ' + ny + ' er startet: ' + r.flyttet + ' sat til inaktive, ' + r.beholdt + ' forblev aktive.', 'ok');
+    aktivtAar = ny; visAar = ny; visAarValgt = false;
+    await loadAll();
+  } catch (e) { toast('Fejl: ' + e.message, 'error'); }
+}
+function opdaterHistBanner() {
+  const hist = Number(visAar) !== Number(aktivtAar);
+  const tekst = hist ? `Du ser <strong>kontingentår ${visAar}</strong> (historik): "aktiv" betyder, at medlemmet har en betaling registreret for ${visAar}. Her kan du kun se - skift til ${aktivtAar} for at ændre status.` : '';
+  ['hist-banner', 'hist-banner-over'].forEach(id => { const el = document.getElementById(id); if (!el) return; el.style.display = hist ? 'block' : 'none'; el.innerHTML = tekst; });
+  const tb = document.getElementById('members-tbody'); if (tb) tb.classList.toggle('hist', hist);
+}
+
 // ── OVERBLIK ─────────────────────────────────────────────────────
 function renderOverblik() {
-  const year = CONFIG.AARSTAL;
-  const aktiv   = allMembers.filter(m => m.status === 'aktiv').length;
-  const ny      = allMembers.filter(m => m.status === 'ny').length;
-  const inaktiv = allMembers.filter(m => m.status === 'inaktiv').length;
-  const total   = allMembers.filter(m => !['frameldt','udgaaet','fraflyttet'].includes(m.status)).length;
-  const kr      = allMembers.filter(m => m.status === 'aktiv' && m.type === 'privat').length * CONFIG.KONTINGENT_PRIVAT
-                + allMembers.filter(m => m.status === 'aktiv' && m.type === 'erhverv').length * CONFIG.KONTINGENT_ERHVERV;
+  const year = visAar; const ms = medlemmerTilAar(visAar); opdaterHistBanner();
+  const aktiv   = ms.filter(m => m.status === 'aktiv').length;
+  const ny      = ms.filter(m => m.status === 'ny').length;
+  const inaktiv = ms.filter(m => m.status === 'inaktiv').length;
+  const total   = ms.filter(m => !['frameldt','udgaaet','fraflyttet'].includes(m.status)).length;
+  const kr      = ms.filter(m => m.status === 'aktiv' && m.type === 'privat').length * CONFIG.KONTINGENT_PRIVAT
+                + ms.filter(m => m.status === 'aktiv' && m.type === 'erhverv').length * CONFIG.KONTINGENT_ERHVERV;
 
   document.getElementById('stat-aktiv').textContent   = aktiv;
   document.getElementById('stat-ny').textContent      = ny;
@@ -925,7 +985,7 @@ function renderOverblik() {
   document.getElementById('stat-kr').textContent      = kr.toLocaleString('da-DK');
   document.getElementById('overblik-year').textContent = `Kontingentår ${year}`;
   // Kontingent-status
-  const udenFrameldte = allMembers.filter(m => !['frameldt','udgaaet','fraflyttet'].includes(m.status));
+  const udenFrameldte = ms.filter(m => !['frameldt','udgaaet','fraflyttet'].includes(m.status));
   const mangler = udenFrameldte.filter(m => m.status === 'inaktiv' || m.status === 'ny').length;
   const pct = udenFrameldte.length ? Math.round(aktiv / udenFrameldte.length * 100) : 0;
   document.getElementById('kont-titel').textContent = `Kontingent ${year}`;
@@ -1039,7 +1099,8 @@ function medlemRaekkeHTML(m, p, visDato) {
 }
 
 function renderMembers(filter=currentFilter) {
-  let data = [...allMembers];
+  opdaterHistBanner();
+  let data = [...medlemmerTilAar(visAar)];
   const search = document.getElementById('search-input')?.value.toLowerCase() || '';
   if (search) {
     data = data.filter(m =>
@@ -1376,7 +1437,7 @@ async function skiftStatus(id, nyStatus, selectEl) {
   try {
     let result;
     if (nyStatus === 'aktiv') {
-      result = await api('markBetalt', { ids: [id], aar: CONFIG.AARSTAL, metode: betalingsMetode });
+      result = await api('markBetalt', { ids: [id], aar: aktivtAar, metode: betalingsMetode });
     } else {
       result = await api('updateStatus', { id, status: nyStatus });
     }
@@ -1411,7 +1472,7 @@ async function markerKontaktet(id, navn) {
 async function markerBetaltDirekte(id, navn) {
   if (!confirm(`Marker ${navn} som betalt?`)) return;
   try {
-    const result = await api('markBetalt', { ids: [id], aar: CONFIG.AARSTAL });
+    const result = await api('markBetalt', { ids: [id], aar: aktivtAar });
     if (result.success) {
       toast(`${navn} er markeret som betalt ✓`);
       setTimeout(() => loadAll(), 1000);
@@ -1587,7 +1648,7 @@ async function godkendAlle() {
   const ids = matchResults.auto.map(r => r.kandidat.id);
   if (!ids.length) return toast('Ingen auto-matches at godkende');
   try {
-    const result = await api('markBetalt', { ids, aar: CONFIG.AARSTAL });
+    const result = await api('markBetalt', { ids, aar: aktivtAar });
     if (result.success) { toast(`${ids.length} betalinger godkendt ✓`); await loadAll(); resetAfstemning(); }
   } catch(e) { toast('Fejl ved godkendelse', 'error'); }
 }
@@ -1595,7 +1656,7 @@ async function godkendAlle() {
 async function godkendMatch(idx) {
   const match = matchResults.usikker[idx];
   try {
-    const result = await api('markBetalt', { ids: [match.kandidat.id], aar: CONFIG.AARSTAL });
+    const result = await api('markBetalt', { ids: [match.kandidat.id], aar: aktivtAar });
     if (result.success) {
       matchResults.usikker.splice(idx, 1);
       renderMatchResults();
@@ -1616,7 +1677,7 @@ async function manuelMatch(idx, memberId) {
   if (!m) return;
   if (!confirm(`Match med ${m.fornavn} ${m.efternavn}?`)) return;
   try {
-    const result = await api('markBetalt', { ids: [memberId], aar: CONFIG.AARSTAL });
+    const result = await api('markBetalt', { ids: [memberId], aar: aktivtAar });
     if (result.success) {
       matchResults.ingen.splice(idx, 1);
       renderMatchResults();
@@ -1866,7 +1927,7 @@ async function doSendAlle() {
       if (r && r.success) { mailOk++; sendtMail = true; } else { mailFejl.push(navn); }
     }
     if (sendtSMS || sendtMail) {
-      api('logUdsendelse', { memberId: m.id, type: (sendtSMS && sendtMail) ? 'sms+mail' : (sendtSMS ? 'sms' : 'mail'), aar: CONFIG.AARSTAL });
+      api('logUdsendelse', { memberId: m.id, type: (sendtSMS && sendtMail) ? 'sms+mail' : (sendtSMS ? 'sms' : 'mail'), aar: aktivtAar });
     }
   }
 
@@ -2568,16 +2629,18 @@ async function rgByggRevisorPDF(aar, udest, hentBilag, betalinger, fremdrift, ko
       if (y < M + 70) nySide(titel + ' (fortsat)');
       linje(y + 8); y -= 4;
       (sumTekst || []).forEach(s => { tekst(s[0], M, y, 9, { bold: !!s[2] }); tekst(s[1], W - M, y, 9, { right: true, bold: !!s[2] }); y -= 14; });
-      if (status) { tekst(status, M, y - 2, 8, { color: graa }); }
+      if (status) [].concat(status).forEach((s, i) => tekst(s, M, y - 2 - i * 11, 8, { color: graa }));
       return foerste;
     };
     kont.grupper.forEach(g => {
       if (!g.bank) { if (Number(String(g.udbDato).slice(-4)) <= aar) g.rows.forEach(r => tilGodeRows.push(r)); return; }
       const antal = g.rows.filter(r => !r.refusion && !r.gebyr).length, ref = g.rows.filter(r => r.refusion).length;
       const ok = Math.abs(g.bank.beloeb - g.sum) < 0.005;
+      const tidligere = g.rows.reduce((mn, r) => { const y = Number(String(r.dato).slice(-4)); return y && y < aar && (!mn || y < mn) ? y : mn; }, 0);
       bilagSide('Kontingent - bilag ' + g.bank.bilagsnr, g.bank.bilagsnr, 'Vipps MobilePay-udbetaling ' + g.bank.dato + ' (bank ' + g.bank.bilagsnr + ')', g.rows,
         [[antal + ' betalinger' + (ref ? ', ' + ref + ' tilbagebetalt' : ''), rgFmt(g.sum), true], ['Indsat på bankkontoen ' + g.bank.dato, rgFmt(g.bank.beloeb)], ['Forskel', rgFmt(Math.round((g.bank.beloeb - g.sum) * 100) / 100), true]],
-        ok ? 'Stemmer med bankens indbetaling. Udbetalingsreference: ' + g.ref : 'OBS: beløbet afviger fra banken. Udbetalingsreference: ' + g.ref);
+        [].concat(ok ? 'Stemmer med bankens indbetaling. Udbetalingsreference: ' + g.ref : 'OBS: beløbet afviger fra banken. Udbetalingsreference: ' + g.ref,
+          tidligere ? 'Medlemmerne har betalt i ' + tidligere + ' (kontingent for ' + tidligere + '), men beløbet er først udbetalt af Vipps MobilePay i ' + aar + '.' : []));
     });
     kont.uden.forEach(u => {
       if (!manuelle[u.id]) return;
