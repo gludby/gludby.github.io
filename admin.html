@@ -291,7 +291,7 @@ td:nth-child(3){white-space:nowrap}
     <input type="password" id="pw-input" placeholder="Adgangskode" onkeydown="if(event.key==='Enter')doLogin()">
     <button class="login-btn" onclick="doLogin()">Log ind</button>
     <div class="login-error" id="login-error">Forkert adgangskode</div>
-    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-26</div>
+    <div style="text-align:center;margin-top:14px;font-size:11px;color:#94a3b8">Admin v2027.01.01-27</div>
   </div>
 </div>
 
@@ -322,7 +322,7 @@ td:nth-child(3){white-space:nowrap}
     </nav>
     <div class="sidebar-footer">
       <button class="logout-btn" onclick="logout()">Log ud</button>
-      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-26</div>
+      <div style="text-align:center;font-size:10px;color:#94a3b8;margin-top:6px">v2027.01.01-27</div>
     </div>
   </div>
 
@@ -2776,6 +2776,19 @@ async function rgKontBehandl(fil) {
     }).sort((a, b) => a.udbDato.split('.').reverse().join('').localeCompare(b.udbDato.split('.').reverse().join('')));
     const brugt = {}; grupper.forEach(g => { if (g.bank) brugt[g.bank.id] = 1; });
     const uden = linjer.filter(x => !brugt[x.id]).map(x => ({ id: x.id, bilagsnr: x.bilagsnr, dato: x.dato.split('-').reverse().join('.'), tekst: x.tekst, beloeb: Number(x.beloeb) }));
+    // bankoverførsler: match kontingentlinjer uden MobilePay med Betalinger (metode Bank) og medlemmer
+    const bankBet = [];
+    (bt.values || []).slice(1).forEach(r => { if (String(r[ci('aar')]) === String(rgAar) && /bank/i.test(String(r[ci('metode')] || ''))) bankBet.push({ m: mm[r[ci('medlemsId')]], beloeb: rgParseTal(r[ci('beloeb')]), dato: String(r[ci('dato')]).slice(0, 10), brugt: false }); });
+    const navnIndeholdt = (m, txt) => { if (!m) return false; const t = String(txt).toLowerCase(); const fn = String(m.fornavn || '').toLowerCase().split(/\s+/)[0], en = String(m.efternavn || '').toLowerCase().split(/\s+/).pop(), f2 = String(m.navn2Fornavn || '').toLowerCase().split(/\s+/)[0]; return !!en && t.indexOf(en) !== -1 && ((fn && t.indexOf(fn) !== -1) || (f2 && t.indexOf(f2) !== -1)); };
+    const manNu = rgKontManuel(rgAar);
+    uden.forEach(u => {
+      const iso = u.dato.split('.').reverse().join('-'); let best = null, score = -1;
+      const navngivet = (allMembers || []).some(m => navnIndeholdt(m, u.tekst));
+      bankBet.forEach(b => { if (b.brugt || Math.abs(b.beloeb - u.beloeb) >= 0.005) return; if (navngivet && !navnIndeholdt(b.m, u.tekst)) return; const d = (new Date(b.dato) - new Date(iso)) / 864e5; if (d < -3 || d > 120) return; const s = 1 + (navnIndeholdt(b.m, u.tekst) ? 10 : 0) - d / 1000; if (s > score) { score = s; best = b; } });
+      if (best) { best.brugt = true; u.medlem = rgKontNavn(best.m) || '(medlem findes ikke længere)'; if (!manNu[u.id]) rgKontNavnSet(u.id, u.medlem); }
+      else { const kand = (allMembers || []).find(m => navnIndeholdt(m, u.tekst)); if (kand) u.forslag = rgKontNavn(kand) + ' (står som ' + (kand.status === 'aktiv' ? 'betalt' : kand.status) + (kand.betalingsønske ? ', ' + kand.betalingsønske : '') + ')'; }
+    });
+    const bankUmatchet = bankBet.filter(b => !b.brugt).map(b => ({ navn: rgKontNavn(b.m) || '(medlem findes ikke længere)', dato: b.dato.split('-').reverse().join('.'), beloeb: b.beloeb }));
     // registrerede betalinger der ikke findes i MobilePay-filen (test/dubletter)
     const csvRefs = {}; csv.forEach(o => csvRefs[o['Reference']] = 1);
     const sporadisk = [];
@@ -2793,7 +2806,7 @@ async function rgKontBehandl(fil) {
       }
       if (afvig) sporadisk.push({ navn: rgKontNavn(m) || '(medlem findes ikke længere)', dato: String(r[ci('dato')]).slice(0, 10).split('-').reverse().join('.'), beloeb: rgParseTal(r[ci('beloeb')]), note });
     });
-    window.rgKont = { aar: rgAar, fil: fil.name, tid: new Date().toISOString(), grupper, uden, sporadisk };
+    window.rgKont = { aar: rgAar, fil: fil.name, tid: new Date().toISOString(), grupper, uden, sporadisk, bankUmatchet };
     rgKontGem();
     rgMeld('Kontingent afstemt: ' + grupper.length + ' udbetalinger, ' + csv.length + ' betalinger.', 'ok');
     rgKontVis();
@@ -2816,7 +2829,9 @@ function rgKontVis() {
     <div style="font-size:0.9rem;margin-bottom:0.75rem"><strong>${rgFmt(bankSum)} kr.</strong> i banken er forklaret via MobilePay-udbetalinger.${tilGode ? ` <strong>${rgFmt(tilGode)} kr.</strong> udbetales først efter årsskiftet og hører til næste år.` : ''}</div>`;
   h += k.grupper.map(g => { const [t, c] = st(g); return `<details style="border:1px solid #D5DEE7;border-radius:8px;margin-bottom:6px;padding:6px 10px"><summary style="cursor:pointer;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="min-width:48px">${g.bank ? escH(g.bank.bilagsnr) : '–'}</strong><span style="min-width:84px">${g.bank ? g.bank.dato : 'udb. ' + escH(g.udbDato)}</span><span style="min-width:90px;text-align:right">${rgFmt(g.sum)} kr.</span><span>${g.rows.filter(r => !r.refusion && !r.gebyr).length} betalinger</span><span style="color:${c};font-weight:600">${t}</span></summary><table style="font-size:0.82rem;margin-top:6px;border-collapse:collapse">${g.rows.map(fmtR).join('')}</table></details>`; }).join('');
   if (k.uden.length) h += `<h3 style="margin:1rem 0 0.4rem">Kontingent uden MobilePay (fx bankoverførsler)</h3><div style="font-size:0.82rem;color:#5d6b78;margin-bottom:4px">Skriv, hvem der har betalt – navnet kommer med i revisor-PDF'en.</div>` +
-    k.uden.map(u => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;font-size:0.85rem"><strong style="min-width:48px">${escH(u.bilagsnr)}</strong><span style="min-width:84px">${u.dato}</span><span style="min-width:90px;text-align:right">${rgFmt(u.beloeb)} kr.</span><span style="flex:1">${escH(u.tekst)}</span><input type="text" placeholder="Navn på betaler" value="${escH(man[u.id] || '')}" onchange="rgKontNavnSet('${u.id}',this.value)" style="width:200px;padding:0.3rem;border:1px solid #D5DEE7;border-radius:8px"></div>`).join('');
+    k.uden.map(u => `<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px;font-size:0.85rem"><strong style="min-width:48px">${escH(u.bilagsnr)}</strong><span style="min-width:84px">${u.dato}</span><span style="min-width:90px;text-align:right">${rgFmt(u.beloeb)} kr.</span><span style="flex:1">${escH(u.tekst)}${u.medlem ? `<br><span style="color:#1E8449;font-size:0.78rem">✓ Matcher "Betalt (Bank)" for ${escH(u.medlem)}</span>` : (u.forslag ? `<br><span style="color:#B26A00;font-size:0.78rem">Ligner: ${escH(u.forslag)}</span>` : '')}</span><input type="text" placeholder="Navn på betaler" value="${escH(man[u.id] || '')}" onchange="rgKontNavnSet('${u.id}',this.value)" style="width:200px;padding:0.3rem;border:1px solid #D5DEE7;border-radius:8px"></div>`).join('');
+  if ((k.bankUmatchet || []).length) h += `<h3 style="margin:1rem 0 0.4rem;color:#C0392B">Markeret "Betalt (Bank)", men ingen bankpost</h3><div style="font-size:0.82rem;color:#5d6b78;margin-bottom:4px">Medlemmet er registreret som betalt med bankoverførsel, men der findes ingen kontingentlinje med samme beløb på kontoudtoget. Tjek kontoen, eller ret betalingen i Betalinger.</div><table style="font-size:0.82rem;border-collapse:collapse">` +
+    k.bankUmatchet.map(s => `<tr><td style="padding:2px 8px">${s.dato}</td><td style="padding:2px 8px">${escH(s.navn)}</td><td style="padding:2px 8px;text-align:right">${rgFmt(s.beloeb)} kr.</td></tr>`).join('') + '</table>';
   if (k.sporadisk.length) h += `<h3 style="margin:1rem 0 0.4rem;color:#B26A00">Registreret som betalt, men ikke at finde i MobilePay</h3><div style="font-size:0.82rem;color:#5d6b78;margin-bottom:4px">Det er typisk testbetalinger eller dubletter. De kommer ikke med i bilaget, men du bør tjekke dem (fanen Betalinger i arket).</div><table style="font-size:0.82rem;border-collapse:collapse">` +
     k.sporadisk.map(s => `<tr><td style="padding:2px 8px">${s.dato}</td><td style="padding:2px 8px">${escH(s.navn)}</td><td style="padding:2px 8px;text-align:right">${rgFmt(s.beloeb)}</td><td style="padding:2px 8px;color:#B26A00">${s.note}</td></tr>`).join('') + '</table>';
   document.getElementById('kont-indhold').innerHTML = h;
@@ -2844,8 +2859,11 @@ function rgTrinHTML(alle) {
     const afv = kont.grupper.filter(g => g.bank && Math.abs(g.bank.beloeb - g.sum) >= 0.005).length;
     const uden = kont.grupper.filter(g => !g.bank && yr(g) && yr(g) <= rgAar).length;
     const stem = kont.grupper.filter(g => g.bank && Math.abs(g.bank.beloeb - g.sum) < 0.005).length;
-    kontOk = !afv && !uden;
-    kontTxt = kontOk ? stem + ' udbetalinger stemmer med banken' : (afv ? afv + ' afviger fra banken. ' : '') + (uden ? uden + ' uden bankpost.' : '');
+    const man = rgKontManuel(rgAar);
+    const unavngivne = (kont.uden || []).filter(u => !man[u.id] && !u.medlem).length;
+    const bankU = (kont.bankUmatchet || []).length;
+    kontOk = !afv && !uden && !unavngivne && !bankU;
+    kontTxt = kontOk ? stem + ' udbetalinger stemmer med banken' + ((kont.uden || []).length ? ' · ' + kont.uden.length + ' bankoverførsler' : '') : (afv ? afv + ' afviger fra banken. ' : '') + (uden ? uden + ' uden bankpost. ' : '') + (unavngivne ? unavngivne + ' bankoverførsler mangler navn. ' : '') + (bankU ? bankU + ' "Betalt (Bank)" uden bankpost.' : '');
   }
   const god = (window.rgGodkendtMap || {})[String(rgAar)];
   const klar = alle.length > 0 && !mKat && !mNr && !mKvit;
